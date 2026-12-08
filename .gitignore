@@ -44,3 +44,8 @@ tmp/
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Dataset-derived medical image visualizations
+figures/dataset/random_samples.png
+figures/dataset/polyp_size_examples.png
+figures/dataset/fragmented_masks.png

@@ -1,0 +1,363 @@
+# Medical Image Segmentation Benchmark
+
+A reproducible benchmark for evaluating deep learning architectures in binary medical image segmentation, with a focus on segmentation accuracy, computational efficiency, robustness, and generalization.
+
+## 1. Project Overview
+
+Medical image segmentation aims to identify and delineate anatomical structures or regions of interest at the pixel level.
+
+This project investigates automatic polyp segmentation in endoscopic images using the Kvasir-SEG dataset.
+
+The objective is to implement and compare several segmentation approaches under a consistent experimental protocol, while analyzing their strengths, limitations, and computational requirements.
+
+## 2. Objectives
+
+- Build a reproducible medical image segmentation pipeline.
+- Implement a classical segmentation baseline.
+- Implement and evaluate U-Net.
+- Evaluate DeepLabV3+ and SegFormer.
+- Compare segmentation accuracy using complementary metrics.
+- Analyze computational efficiency and inference latency.
+- Investigate robustness to image degradation.
+- Study segmentation performance according to target size.
+- Document experimental results and methodological limitations.
+
+## 3. Technology Stack
+
+- Python
+- PyTorch
+- Torchvision
+- OpenCV
+- NumPy
+- pandas
+- Matplotlib
+- Git
+- Google Colab
+
+## 4. Dataset
+
+### 4.1. Kvasir-SEG
+
+Kvasir-SEG is a publicly available dataset designed for polyp segmentation in gastrointestinal endoscopic images.
+
+Official dataset page:
+
+https://datasets.simula.no/kvasir-seg/
+
+The dataset contains 1,000 endoscopic images and their corresponding segmentation masks.
+
+### 4.2. Dataset Integrity
+
+The automated integrity and exploration pipeline produced the following results:
+
+| Indicator | Value |
+|---|---:|
+| Images | 1,000 |
+| Segmentation masks | 1,000 |
+| Valid image-mask pairs | 1,000 |
+| Detected integrity issues | 0 |
+| Empty masks | 0 |
+| Full masks | 0 |
+| Exact duplicate groups detected | 0 |
+
+All image-mask pairs passed the implemented integrity checks.
+
+### 4.3. Image Dimensions
+
+| Statistic | Height | Width |
+|---|---:|---:|
+| Minimum | 352 | 332 |
+| Mean | 545.23 | 625.29 |
+| Median | 530 | 621 |
+| Maximum | 1,072 | 1,920 |
+| Standard deviation | 90.69 | 129.62 |
+
+The dataset exhibits heterogeneous spatial resolutions, with a dominant group around 620 x 530 pixels.
+
+![Image dimensions](figures/dataset/image_dimensions.png)
+
+### 4.4. Class Imbalance
+
+| Indicator | Value |
+|---|---:|
+| Global foreground ratio | 15.64% |
+| Global background ratio | 84.36% |
+| Background-to-foreground ratio | 5.39:1 |
+| Mean foreground ratio per image | 15.39% |
+| Median foreground ratio | 11.40% |
+| Minimum foreground ratio | 0.47% |
+| Maximum foreground ratio | 81.18% |
+
+The dataset exhibits substantial foreground-background imbalance and significant variability in target size.
+
+An all-background prediction would achieve a global pixel accuracy of 84.36%, while obtaining a Dice score and IoU of zero.
+
+This motivates the use of overlap-based metrics as primary evaluation criteria.
+
+![Foreground distribution](figures/dataset/positive_ratio_distribution.png)
+
+### 4.5. Connected Components
+
+| Connected components | Number of masks | Percentage |
+|---:|---:|---:|
+| 1 | 820 | 82.0% |
+| 2 | 163 | 16.3% |
+| 3 | 14 | 1.4% |
+| 4 | 2 | 0.2% |
+| 10 | 1 | 0.1% |
+
+A total of 18% of the masks contain multiple connected components.
+
+Consequently, systematically retaining only the largest connected component could remove valid annotated regions.
+
+![Connected components](figures/dataset/connected_components_distribution.png)
+
+### 4.6. Mask Characteristics
+
+The raw masks contain 19 distinct intensity values:
+
+- Background-related values: 0 to 8.
+- Foreground-related values: 246 to 255.
+
+These variations are consistent with lossy JPEG compression artifacts.
+
+Masks are binarized using an intensity threshold of 127:
+
+- Background: intensity <= 127.
+- Foreground: intensity > 127.
+
+No arbitrary morphological filtering or connected-component removal is applied during dataset exploration.
+
+### 4.7. Qualitative Observations
+
+Visual inspection revealed several segmentation challenges:
+
+- Specular reflections.
+- Non-uniform illumination.
+- Low foreground-background contrast.
+- Significant target-size variability.
+- Multiple disconnected annotated regions.
+- Black image borders and occluded areas.
+- Embedded textual information.
+- Variability in tissue appearance and texture.
+- Polygonal annotation boundaries.
+
+These observations motivate robustness experiments and size-stratified evaluation.
+
+## 5. Planned Experimental Protocol
+
+### 5.1. Segmentation Approaches
+
+| Approach | Type | Status |
+|---|---|---|
+| Classical baseline | Image processing | Planned |
+| U-Net | CNN encoder-decoder | Planned |
+| DeepLabV3+ | CNN with atrous convolutions | Planned |
+| SegFormer | Transformer-based segmentation | Planned |
+
+### 5.2. Evaluation Metrics
+
+Primary metrics:
+
+- Dice coefficient.
+- Intersection over Union (IoU).
+
+Secondary metrics:
+
+- Precision.
+- Recall.
+- F1-score.
+- Specificity.
+- Pixel accuracy.
+- Balanced accuracy.
+
+Both macro and micro aggregation will be investigated.
+
+### 5.3. Computational Evaluation
+
+The benchmark will investigate:
+
+- Number of model parameters.
+- Training time.
+- Inference latency.
+- Memory consumption.
+- Model storage requirements.
+
+### 5.4. Robustness Evaluation
+
+Planned image perturbations include:
+
+- Gaussian noise.
+- Gaussian blur.
+- Contrast variations.
+- Brightness variations.
+- Image quality degradation.
+
+### 5.5. Additional Experiments
+
+Subject to available computational resources:
+
+- Performance stratified by target size.
+- Training dataset size ablation.
+- Data augmentation ablation.
+- Input resolution comparison.
+- Accuracy-efficiency trade-off analysis.
+
+## 6. Computational Strategy
+
+The project follows a Local-first, GPU-on-demand strategy.
+
+Local CPU execution is prioritized for:
+
+- Dataset downloading and exploration.
+- Data preparation.
+- Model implementation.
+- Unit testing.
+- CPU smoke tests.
+- Classical segmentation.
+- Visualization and result analysis.
+
+Google Colab GPU resources will primarily be used for computationally intensive model training and evaluation.
+
+The proposed main benchmark resolution is 256 x 256 pixels, with 128 x 128 pixels reserved for lightweight CPU tests.
+
+The final resizing and preprocessing protocol will be defined during data preparation.
+
+## 7. Repository Structure
+
+```text
+medical-image-segmentation-benchmark/
+├── data/
+│   └── raw/
+├── figures/
+│   └── dataset/
+├── results/
+│   ├── dataset_statistics.csv
+│   └── dataset_issues.csv
+├── scripts/
+│   ├── download_dataset.py
+│   ├── explore_dataset.py
+│   └── visualize_dataset.py
+├── .gitignore
+├── requirements.txt
+├── README.md
+└── README.fr.md
+```
+
+The repository structure will evolve progressively as new components are implemented.
+
+Raw datasets, virtual environments, and large generated artifacts are excluded from version control.
+
+## 8. Installation and Usage
+
+Python 3.11 is used in the current local environment.
+
+### 8.1. Create a Virtual Environment
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+### 8.2. Install Dependencies
+
+```powershell
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+### 8.3. Download the Dataset
+
+```powershell
+python scripts/download_dataset.py
+```
+
+### 8.4. Explore the Dataset
+
+```powershell
+python scripts/explore_dataset.py
+```
+
+### 8.5. Generate Dataset Visualizations
+
+```powershell
+python scripts/visualize_dataset.py
+```
+
+The exploration reports are generated in `results/`.
+
+The visualization figures are generated in `figures/dataset/`.
+
+## 9. Project Roadmap
+
+- [x] 0. Segmentation fundamentals
+- [x] 1. Evaluation metrics
+- [x] 2. Dataset selection and exploration
+- [ ] 3. Data preparation
+- [ ] 4. Classical segmentation baseline
+- [ ] 5. U-Net architecture
+- [ ] 6. Segmentation loss functions
+- [ ] 7. U-Net training
+- [ ] 8. Qualitative evaluation
+- [ ] 9. DeepLabV3+
+- [ ] 10. SegFormer
+- [ ] 11. Comparative benchmark
+- [ ] 12. Robustness evaluation
+- [ ] 13. Additional experiments
+- [ ] 14. Scientific analysis and project finalization
+
+## 10. Current Results
+
+Completed:
+
+- Local development environment configuration.
+- Automated dataset download and extraction.
+- Image-mask pairing verification.
+- Dataset integrity checks.
+- Exact duplicate detection.
+- Image dimension analysis.
+- Foreground-background distribution analysis.
+- Connected-component analysis.
+- Automated statistical report generation.
+- Automated quantitative and qualitative visualization.
+- Visual inspection of selected image-mask pairs.
+
+No segmentation model has been trained or evaluated yet.
+
+## 11. Methodological Limitations
+
+- All masks in the current dataset contain foreground pixels.
+- Performance on entirely negative images cannot be assessed using this dataset alone.
+- Patient-level independence between future data splits has not yet been established.
+- Exact duplicate detection does not exclude perceptually similar images.
+- Segmentation annotations may contain uncertainty.
+- Acquisition-specific visual artifacts may introduce shortcut learning.
+- External validation has not yet been performed.
+
+The project is intended for educational and experimental research purposes, not clinical deployment.
+
+## 12. Dataset Attribution
+
+Jha et al., "Kvasir-SEG: A Segmented Polyp Dataset", International Conference on Multimedia Modeling, 2020.
+
+Dataset ownership and usage conditions remain those of the original providers.
+
+## 13. Author
+
+Kouassi Axel Touré
+
+Engineering student specializing in Digital Imaging at ESIR, University of Rennes.
+
+Double-degree program: INP-HB / ESIR.
+
+## 14. Documentation
+
+French version: [README.fr.md](README.fr.md)
+
+## 15. Project Status
+
+Work in progress.
+
+Current milestone: Dataset exploration completed.
+
+Next milestone: Reproducible data preparation and PyTorch data loading.
