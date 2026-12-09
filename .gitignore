@@ -49,3 +49,8 @@ Thumbs.db
 figures/dataset/random_samples.png
 figures/dataset/polyp_size_examples.png
 figures/dataset/fragmented_masks.png
+
+# Perceptual duplicate review artifacts
+figures/dataset/perceptual_duplicates/
+results/perceptual_duplicates.csv
+results/perceptual_duplicates_reviewed.tmp
