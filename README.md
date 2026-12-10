@@ -144,6 +144,34 @@ Visual inspection revealed several segmentation challenges:
 
 These observations motivate robustness experiments and size-stratified evaluation.
 
+### 4.8. Perceptual Similarity Detection and Grouping
+
+Perceptual similarity screening followed by manual review of 196 candidate pairs identified 6 `related` pairs and 190 `unrelated` pairs. Accepted relations are grouped using Union-Find with path compression and union by size (10 passing unit tests).
+
+All 1,000 images are retained in 994 groups: 988 singletons and 6 pairs. Coverage, unique membership and relational consistency checks passed.
+
+### 4.9. Group-aware Stratified Experimental Splitting
+
+Splitting uses random seed 42 and four strata of 250 images defined by quartiles of `positive_ratio`. Each group is assigned entirely to one split, and singletons fill the remaining quotas.
+
+| Stratum | Train | Validation | Test |
+|---|---:|---:|---:|
+| 0 | 175 | 38 | 37 |
+| 1 | 175 | 37 | 38 |
+| 2 | 175 | 38 | 37 |
+| 3 | 175 | 37 | 38 |
+| Total | 700 | 150 | 150 |
+
+| Indicator | Train | Validation | Test |
+|---|---:|---:|---:|
+| Mean per-image foreground ratio | 15.33% | 15.76% | 15.30% |
+| Median foreground ratio | 11.40% | 11.86% | 11.24% |
+| Groups | 697 | 148 | 149 |
+
+All ten integrity checks passed: no image or group overlap, no fragmented groups, no missing image or mask files, and no remaining quotas. All three CSV files passed round-trip validation. Their SHA-256 hashes remained identical after rerunning the script in the current local environment.
+
+The manifests `data/splits/train.csv`, `val.csv` and `test.csv` define the shared benchmark split. Validation data will be used for hyperparameter and threshold selection; test data will be reserved for final evaluation.
+
 ## 5. Planned Experimental Protocol
 
 ### 5.1. Segmentation Approaches
@@ -221,23 +249,38 @@ Google Colab GPU resources will primarily be used for computationally intensive 
 
 The proposed main benchmark resolution is 256 x 256 pixels, with 128 x 128 pixels reserved for lightweight CPU tests.
 
-The final resizing and preprocessing protocol will be defined during data preparation.
+The final resizing, preprocessing and PyTorch data loading protocol remains to be implemented.
 
 ## 7. Repository Structure
 
 ```text
 medical-image-segmentation-benchmark/
 ├── data/
-│   └── raw/
+│   ├── raw/
+│   └── splits/
+│       ├── train.csv
+│       ├── val.csv
+│       └── test.csv
 ├── figures/
 │   └── dataset/
 ├── results/
 │   ├── dataset_statistics.csv
-│   └── dataset_issues.csv
+│   ├── dataset_issues.csv
+│   ├── perceptual_duplicates_reviewed.csv
+│   └── image_groups.csv
 ├── scripts/
 │   ├── download_dataset.py
 │   ├── explore_dataset.py
-│   └── visualize_dataset.py
+│   ├── visualize_dataset.py
+│   ├── check_perceptual_duplicates.py
+│   ├── save_duplicate_annotations.py
+│   ├── build_image_groups.py
+│   └── create_dataset_splits.py
+├── src/
+│   └── utils/
+│       └── union_find.py
+├── tests/
+│   └── test_union_find.py
 ├── .gitignore
 ├── requirements.txt
 ├── README.md
@@ -288,12 +331,24 @@ The exploration reports are generated in `results/`.
 
 The visualization figures are generated in `figures/dataset/`.
 
+### 8.6. Rebuild Groups and Splits
+
+Using the versioned manual annotations in `results/perceptual_duplicates_reviewed.csv`:
+
+```powershell
+python scripts/build_image_groups.py
+python scripts/create_dataset_splits.py
+python -m unittest discover -s tests -p "test_union_find.py" -v
+```
+
+Candidate screening can be rerun with `python scripts/check_perceptual_duplicates.py`. Manual review is not required when reusing the existing annotations.
+
 ## 9. Project Roadmap
 
 - [x] 0. Segmentation fundamentals
 - [x] 1. Evaluation metrics
 - [x] 2. Dataset selection and exploration
-- [ ] 3. Data preparation
+- [x] 3. Data preparation
 - [ ] 4. Classical segmentation baseline
 - [ ] 5. U-Net architecture
 - [ ] 6. Segmentation loss functions
@@ -322,14 +377,19 @@ Completed:
 - Automated quantitative and qualitative visualization.
 - Visual inspection of selected image-mask pairs.
 
+- Perceptual similarity screening and manual candidate review.
+- Union-Find group construction and validation.
+- Group-aware stratified splitting, export and SHA-256 validation of all three manifests.
+
 No segmentation model has been trained or evaluated yet.
 
 ## 11. Methodological Limitations
 
 - All masks in the current dataset contain foreground pixels.
 - Performance on entirely negative images cannot be assessed using this dataset alone.
-- Patient-level independence between future data splits has not yet been established.
-- Exact duplicate detection does not exclude perceptually similar images.
+- Patient-level independence between splits has not been established: perceptual groups are not patient identifiers.
+- Perceptual screening may miss related images; stratification only ensures balance for the investigated characteristics.
+- Split reproducibility has been verified in the current local environment, not across library versions.
 - Segmentation annotations may contain uncertainty.
 - Acquisition-specific visual artifacts may introduce shortcut learning.
 - External validation has not yet been performed.
@@ -358,6 +418,6 @@ French version: [README.fr.md](README.fr.md)
 
 Work in progress.
 
-Current milestone: Dataset exploration completed.
+Current milestone: Experimental split preparation completed and validated.
 
-Next milestone: Reproducible data preparation and PyTorch data loading.
+Next milestone: Classical segmentation baseline. PyTorch data loading and transforms will be implemented before training.

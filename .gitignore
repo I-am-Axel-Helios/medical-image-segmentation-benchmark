@@ -18,8 +18,13 @@ __pycache__/
 # Jupyter
 .ipynb_checkpoints/
 
-# Datasets
-data/
+# Dataset files
+/data/*
+!/data/splits/
+/data/splits/*
+!/data/splits/train.csv
+!/data/splits/val.csv
+!/data/splits/test.csv
 
 # Model checkpoints and weights
 checkpoints/

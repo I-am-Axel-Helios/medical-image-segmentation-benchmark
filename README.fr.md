@@ -144,6 +144,34 @@ L'inspection visuelle a révélé plusieurs difficultés de segmentation :
 
 Ces observations motivent les expériences de robustesse et l'évaluation stratifiée selon la taille des structures.
 
+### 4.8. Détection des similarités perceptuelles et regroupement
+
+Une recherche de similarités perceptuelles suivie d'une revue manuelle de 196 paires candidates a identifié 6 paires `related` et 190 paires `unrelated`. Les relations retenues sont regroupées par Union-Find avec compression de chemin et union par taille (10 tests unitaires réussis).
+
+Les 1 000 images sont conservées dans 994 groupes : 988 singletons et 6 doublets. Les contrôles de couverture, d'appartenance unique et de cohérence relationnelle ont réussi.
+
+### 4.9. Découpage expérimental stratifié par groupes
+
+Le découpage utilise une graine aléatoire de 42 et quatre strates de 250 images définies par les quartiles de `positive_ratio`. Les groupes sont affectés intégralement à un seul ensemble, puis les singletons complètent les quotas.
+
+| Strate | Train | Validation | Test |
+|---|---:|---:|---:|
+| 0 | 175 | 38 | 37 |
+| 1 | 175 | 37 | 38 |
+| 2 | 175 | 38 | 37 |
+| 3 | 175 | 37 | 38 |
+| Total | 700 | 150 | 150 |
+
+| Indicateur | Train | Validation | Test |
+|---|---:|---:|---:|
+| Proportion moyenne de pixels positifs par image | 15,33 % | 15,76 % | 15,30 % |
+| Proportion médiane | 11,40 % | 11,86 % | 11,24 % |
+| Groupes | 697 | 148 | 149 |
+
+Les dix contrôles d'intégrité ont réussi : aucun chevauchement d'images ou de groupes, aucun groupe fragmenté, aucun fichier image ou masque manquant et aucun quota résiduel. Les trois CSV ont passé la validation après relecture. Leurs empreintes SHA-256 sont identiques après réexécution dans l'environnement local actuel.
+
+Les manifests `data/splits/train.csv`, `val.csv` et `test.csv` définissent le découpage commun du benchmark. Le jeu de validation servira au réglage des hyperparamètres et des seuils ; le jeu de test sera réservé à l'évaluation finale.
+
 ## 5. Protocole expérimental prévu
 
 ### 5.1. Approches de segmentation
@@ -221,23 +249,38 @@ Les ressources GPU de Google Colab seront principalement utilisées pour les ent
 
 La résolution principale proposée est de 256 x 256 pixels, tandis qu'une résolution de 128 x 128 pixels sera utilisée pour les tests légers sur CPU.
 
-Le protocole définitif de redimensionnement et de prétraitement sera défini durant la préparation des données.
+Le protocole définitif de redimensionnement, de prétraitement et de chargement PyTorch reste à implémenter.
 
 ## 7. Structure du dépôt
 
 ```text
 medical-image-segmentation-benchmark/
 ├── data/
-│   └── raw/
+│   ├── raw/
+│   └── splits/
+│       ├── train.csv
+│       ├── val.csv
+│       └── test.csv
 ├── figures/
 │   └── dataset/
 ├── results/
 │   ├── dataset_statistics.csv
-│   └── dataset_issues.csv
+│   ├── dataset_issues.csv
+│   ├── perceptual_duplicates_reviewed.csv
+│   └── image_groups.csv
 ├── scripts/
 │   ├── download_dataset.py
 │   ├── explore_dataset.py
-│   └── visualize_dataset.py
+│   ├── visualize_dataset.py
+│   ├── check_perceptual_duplicates.py
+│   ├── save_duplicate_annotations.py
+│   ├── build_image_groups.py
+│   └── create_dataset_splits.py
+├── src/
+│   └── utils/
+│       └── union_find.py
+├── tests/
+│   └── test_union_find.py
 ├── .gitignore
 ├── requirements.txt
 ├── README.md
@@ -288,12 +331,24 @@ Les rapports d'exploration sont générés dans `results/`.
 
 Les figures de visualisation sont générées dans `figures/dataset/`.
 
+### 8.6. Reconstruction des groupes et des splits
+
+À partir des annotations manuelles versionnées dans `results/perceptual_duplicates_reviewed.csv` :
+
+```powershell
+python scripts/build_image_groups.py
+python scripts/create_dataset_splits.py
+python -m unittest discover -s tests -p "test_union_find.py" -v
+```
+
+La recherche de paires candidates peut être relancée avec `python scripts/check_perceptual_duplicates.py`. La revue manuelle n'est pas nécessaire pour réutiliser les annotations existantes.
+
 ## 9. Roadmap du projet
 
 - [x] 0. Fondamentaux de la segmentation
 - [x] 1. Métriques d'évaluation
 - [x] 2. Sélection et exploration du dataset
-- [ ] 3. Préparation des données
+- [x] 3. Préparation des données
 - [ ] 4. Baseline de segmentation classique
 - [ ] 5. Architecture U-Net
 - [ ] 6. Fonctions de coût de segmentation
@@ -322,14 +377,19 @@ Travaux réalisés :
 - Génération automatisée des visualisations quantitatives et qualitatives.
 - Inspection visuelle d'une sélection de paires image-masque.
 
+- Détection perceptuelle et revue manuelle des paires candidates.
+- Construction et validation des groupes Union-Find.
+- Découpage stratifié par groupes, export et validation SHA-256 des trois manifests.
+
 Aucun modèle de segmentation n'a encore été entraîné ou évalué.
 
 ## 11. Limites méthodologiques
 
 - Tous les masques du dataset actuel contiennent des pixels positifs.
 - Les performances sur des images entièrement négatives ne peuvent pas être évaluées avec ce seul dataset.
-- L'indépendance des patients entre les futurs sous-ensembles n'a pas encore été établie.
-- La détection des doublons exacts n'exclut pas les images perceptuellement similaires.
+- L'indépendance des patients entre les sous-ensembles n'est pas établie : les groupes perceptuels ne sont pas des identifiants patients.
+- La recherche perceptuelle peut manquer des images apparentées ; la stratification ne garantit un équilibre que pour les caractéristiques étudiées.
+- La reproductibilité des splits est vérifiée dans l’environnement local actuel, pas entre différentes versions des bibliothèques.
 - Les annotations de segmentation peuvent présenter des incertitudes.
 - Les artefacts propres aux acquisitions peuvent favoriser l'apprentissage de raccourcis.
 - Aucune validation externe n'a encore été réalisée.
@@ -358,6 +418,6 @@ Version anglaise : [README.md](README.md)
 
 Projet en cours de développement.
 
-Étape actuelle : Exploration du dataset terminée.
+Étape actuelle : Préparation du découpage expérimental terminée et validée.
 
-Prochaine étape : Préparation reproductible des données et chargement avec PyTorch.
+Prochaine étape : Baseline de segmentation classique. Le chargement PyTorch et les transformations seront implémentés avant les entraînements.
