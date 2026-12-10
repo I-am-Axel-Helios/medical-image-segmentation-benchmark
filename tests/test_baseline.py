@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 
-from src.models.baseline import predict_all_background, predict_all_foreground
+from src.models.baseline import predict_all_background, predict_all_foreground, predict_otsu
 from src.evaluation.metrics import compute_segmentation_metrics
 
 
@@ -97,6 +97,84 @@ class TestBaselineMetricsIntegration(unittest.TestCase):
         for metric_name, expected_value in expected.items():
             with self.subTest(metric=metric_name):
                 self.assertAlmostEqual(metrics[metric_name], expected_value)
+
+
+class TestOtsuBaseline(unittest.TestCase):
+
+    def setUp(self):
+        self.grayscale = np.array([[10, 20, 20, 30], [180, 190, 200, 210]], dtype=np.uint8)
+        self.rgb = np.repeat(self.grayscale[:, :, np.newaxis], 3, axis=2)
+        self.expected_binary = np.array([[0, 0, 0, 0], [1, 1, 1, 1]], dtype=np.uint8)
+        self.expected_inverse = 1 - self.expected_binary
+
+    def test_output_shape(self):
+        self.assertEqual(predict_otsu(self.grayscale).shape, self.grayscale.shape)
+        self.assertEqual(predict_otsu(self.rgb).shape, self.rgb.shape[:2])
+
+    def test_output_dtype(self):
+        self.assertEqual(predict_otsu(self.grayscale).dtype, np.uint8)
+
+    def test_binary_values(self):
+        for inverse in (False, True):
+            with self.subTest(inverse=inverse):
+                prediction = predict_otsu(self.grayscale, inverse=inverse)
+                self.assertTrue(np.all(np.isin(prediction, [0, 1])))
+
+    def test_binary_segmentation(self):
+        prediction = predict_otsu(self.grayscale)
+        np.testing.assert_array_equal(prediction, self.expected_binary)
+
+    def test_inverse_segmentation(self):
+        prediction = predict_otsu(self.grayscale, inverse=True)
+        np.testing.assert_array_equal(prediction, self.expected_inverse)
+
+    def test_complementarity(self):
+        binary = predict_otsu(self.grayscale)
+        inverse = predict_otsu(self.grayscale, inverse=True)
+        np.testing.assert_array_equal(binary + inverse, np.ones_like(binary))
+
+    def test_rgb_grayscale_consistency(self):
+        grayscale_prediction = predict_otsu(self.grayscale)
+        rgb_prediction = predict_otsu(self.rgb)
+        np.testing.assert_array_equal(grayscale_prediction, rgb_prediction)
+
+    def test_constant_image(self):
+        for intensity in (0, 128, 255):
+            with self.subTest(intensity=intensity):
+                image = np.full((8, 8), intensity, dtype=np.uint8)
+                binary = predict_otsu(image)
+                inverse = predict_otsu(image, inverse=True)
+                self.assertEqual(np.unique(binary).size, 1)
+                np.testing.assert_array_equal(binary + inverse, np.ones_like(binary))
+
+    def test_input_not_modified(self):
+        for image in (self.grayscale, self.rgb):
+            original = image.copy()
+            predict_otsu(image)
+            np.testing.assert_array_equal(image, original)
+
+    def test_deterministic_prediction(self):
+        first_prediction = predict_otsu(self.grayscale)
+        second_prediction = predict_otsu(self.grayscale)
+        np.testing.assert_array_equal(first_prediction, second_prediction)
+
+    def test_perfect_segmentation_metrics(self):
+        """Verify perfect metrics when Otsu correctly segments the target."""
+        prediction = predict_otsu(self.grayscale)
+        metrics = compute_segmentation_metrics(prediction, self.expected_binary)
+
+        for metric_name, value in metrics.items():
+            with self.subTest(metric=metric_name):
+                self.assertAlmostEqual(value, 1.0)
+
+    def test_inverse_segmentation_metrics(self):
+        """Verify zero metrics when the prediction is the target complement."""
+        prediction = predict_otsu(self.grayscale, inverse=True)
+        metrics = compute_segmentation_metrics(prediction, self.expected_binary)
+
+        for metric_name, value in metrics.items():
+            with self.subTest(metric=metric_name):
+                self.assertAlmostEqual(value, 0.0)
 
 
 if __name__ == "__main__":
