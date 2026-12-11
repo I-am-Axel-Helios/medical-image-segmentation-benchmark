@@ -59,3 +59,7 @@ figures/dataset/fragmented_masks.png
 figures/dataset/perceptual_duplicates/
 results/perceptual_duplicates.csv
 results/perceptual_duplicates_reviewed.tmp
+
+# Temporary baseline evaluation results
+results/baselines/**/smoke_tests/
+results/baselines/cli_checks/
