@@ -8,16 +8,49 @@ import pandas as pd
 
 from src.evaluation.metrics import compute_confusion_counts, compute_metrics_from_counts
 
-def load_image_and_mask(image_path: str | Path, mask_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
-    """Load an RGB image and its corresponding binary segmentation mask."""
-    image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
-    mask = cv2.imread(str(mask_path), cv2.IMREAD_GRAYSCALE)
+def read_image(path: str | Path, flags: int = cv2.IMREAD_COLOR) -> np.ndarray:
+    """Read an image from a file, including paths containing Unicode characters.
+
+    Args:
+        path: Path to the image file.
+        flags: OpenCV image decoding flags.
+
+    Returns:
+        Decoded image as a NumPy array.
+
+    Raises:
+        ValueError: If the file cannot be read or decoded.
+    """
+    try:
+        buffer = np.fromfile(path, dtype=np.uint8)
+    except OSError as error:
+        raise ValueError(f"Unable to load image: {path}") from error
+
+    if buffer.size == 0:
+        raise ValueError(f"Unable to decode empty image file: {path}")
+
+    try:
+        image = cv2.imdecode(buffer, flags)
+    except cv2.error as error:
+        raise ValueError(f"Unable to decode empty image file: {path}")
 
     if image is None:
-        raise ValueError(f"Unable to load image: {image_path}")
+        raise ValueError(f"Unable to decode image: {path}")
 
-    if mask is None:
-        raise ValueError(f"Unable to load mask: {mask_path}")
+    return image
+    
+
+def load_image_and_mask(image_path: str | Path, mask_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
+    """Load an RGB image and its corresponding binary segmentation mask."""
+    try:
+        image = read_image(image_path, cv2.IMREAD_COLOR)
+    except ValueError as error:
+        raise ValueError(f"Unable to load image: {image_path}") from error
+
+    try:
+        mask = read_image(mask_path, cv2.IMREAD_GRAYSCALE)
+    except ValueError as error:
+        raise ValueError(f"Unable to load mask: {mask_path}") from error
 
     image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     mask = (mask > 127).astype(np.uint8)

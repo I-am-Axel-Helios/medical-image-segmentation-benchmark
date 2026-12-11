@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 import pandas as pd
 
-from src.evaluation.evaluator import load_image_and_mask, evaluate_prediction, aggregate_segmentation_metrics
+from src.evaluation.evaluator import load_image_and_mask, evaluate_prediction, aggregate_segmentation_metrics, read_image
 from src.evaluation.metrics import compute_metrics_from_counts
 from src.models.baseline import predict_all_background, predict_all_foreground
 
@@ -382,3 +382,85 @@ class TestAggregateSegmentationMetrics(unittest.TestCase):
 
         self.assertEqual(set(aggregated.keys()), expected_keys)
         self.assertEqual(len(aggregated), 34)
+
+
+class TestReadImage(unittest.TestCase):
+    """Test image decoding and Unicode path compatibility."""
+
+    def setUp(self):
+        """Create a temporary directory and a reference color image."""
+        self.temp_directory = TemporaryDirectory()
+        self.addCleanup(self.temp_directory.cleanup)
+
+        self.root = Path(self.temp_directory.name)
+        self.image = np.zeros((8, 12, 3), dtype=np.uint8)
+
+        self.image[:, :, 0] = 30
+        self.image[:, :, 1] = 100
+        self.image[:, :, 2] = 200
+
+        self.image_path = self.root / "image.png"
+
+        success, encoded = cv2.imencode(".png", self.image)
+
+        self.assertTrue(success)
+
+        self.encoded_image = encoded.tobytes()
+        self.image_path.write_bytes(self.encoded_image)
+
+    def test_color_image(self):
+        """Verify that a color image is decoded without modification."""
+        decoded = read_image(self.image_path, cv2.IMREAD_COLOR)
+
+        self.assertEqual(decoded.shape, (8, 12, 3))
+        self.assertEqual(decoded.dtype, np.uint8)
+
+        np.testing.assert_array_equal(decoded, self.image)
+
+    def test_grayscale_image(self):
+        """Verify that an image can be decoded in grayscale."""
+        decoded = read_image(self.image_path, cv2.IMREAD_GRAYSCALE)
+
+        self.assertEqual(decoded.shape, (8, 12))
+        self.assertEqual(decoded.dtype, np.uint8)
+
+    def test_unicode_path(self):
+        """Verify that image paths containing Unicode characters are supported."""
+        unicode_directory = self.root / "Université"
+        unicode_directory.mkdir()
+
+        unicode_path = unicode_directory / "image_médicale.png"
+        unicode_path.write_bytes(self.encoded_image)
+
+        decoded = read_image(unicode_path)
+
+        np.testing.assert_array_equal(decoded, self.image)
+
+    def test_missing_file(self):
+        """Verify that a missing file raises an exception."""
+        missing_path = self.root / "missing.png"
+
+        with self.assertRaisesRegex(ValueError, "Unable to load image"):
+            read_image(missing_path)
+
+    def test_empty_file(self):
+        """Verify that an empty file raises an exception."""
+        empty_path = self.root / "empty.png"
+        empty_path.write_bytes(b"")
+
+        with self.assertRaisesRegex(ValueError, "Unable to decode empty image file"):
+            read_image(empty_path)
+
+    def test_corrupted_file(self):
+        """Verify that invalid image content raises an exception."""
+        corrupted_path = self.root / "corrupted.png"
+        corrupted_path.write_bytes(b"This is not a valid image.")
+
+        with self.assertRaisesRegex(ValueError, "Unable to decode image"):
+            read_image(corrupted_path)
+
+    def test_string_path(self):
+        """Verify that string paths are supported."""
+        decoded = read_image(str(self.image_path))
+
+        np.testing.assert_array_equal(decoded, self.image)
