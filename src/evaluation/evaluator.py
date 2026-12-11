@@ -39,7 +39,6 @@ def read_image(path: str | Path, flags: int = cv2.IMREAD_COLOR) -> np.ndarray:
 
     return image
     
-
 def load_image_and_mask(image_path: str | Path, mask_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
     """Load an RGB image and its corresponding binary segmentation mask."""
     try:
