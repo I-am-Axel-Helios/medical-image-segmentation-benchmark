@@ -13,7 +13,18 @@ import pandas as pd
 import cv2
 
 from src.models.baseline import predict_all_background, predict_all_foreground
-from scripts.evaluate_baselines import build_baseline_registry, load_split_dataframe, EXPECTED_SPLIT_SIZES, evaluate_baseline_configuration, evaluate_baseline_configurations, summarize_baseline_results, save_baseline_results, parse_arguments, select_baseline_configurations, main
+from scripts.evaluate_baselines import (
+    build_baseline_registry, 
+    load_split_dataframe, 
+    EXPECTED_SPLIT_SIZES, 
+    evaluate_baseline_configuration, 
+    evaluate_baseline_configurations, 
+    summarize_baseline_results, 
+    save_baseline_results, 
+    parse_arguments, 
+    select_baseline_configurations,
+    main,
+)
 from src.evaluation.metrics import compute_metrics_from_counts
 
 class TestBuildBaselineRegistry(unittest.TestCase):
