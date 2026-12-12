@@ -1,4 +1,10 @@
 import numpy as np
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.figure import Figure
+from matplotlib.patches import Patch
 
 TRUE_NEGATIVE_COLOR = (0, 0, 0)             # Noir
 TRUE_POSITIVE_COLOR = (34, 197, 94)         # Vert
@@ -47,3 +53,106 @@ def create_error_map(prediction: np.ndarray, target: np.ndarray) -> np.ndarray:
     error_map[false_negatives] = FALSE_NEGATIVE_COLOR
     
     return error_map
+
+def create_error_map_legend() -> list[Patch]:
+    """Create legend handles for segmentation error map colors."""
+    color_mapping = {
+        "True negative (TN)": TRUE_NEGATIVE_COLOR,
+        "True positive (TP)": TRUE_POSITIVE_COLOR,
+        "False positive (FP)": FALSE_POSITIVE_COLOR,
+        "False negative (FN)": FALSE_NEGATIVE_COLOR,
+    }
+
+    handles = []
+
+    for label, color in color_mapping.items():
+        normalized_color = tuple(channel / 255.0 for channel in color)
+        handles.append(Patch(facecolor=normalized_color, edgecolor="gray", label=label))
+
+    return handles
+
+def create_comparison_figure(image: np.ndarray, target: np.ndarray, prediction_a: np.ndarray, prediction_b: np.ndarray, name_a: str, name_b: str, title: str = "") -> Figure:
+    """Create a qualitative comparison figure for two segmentation models.
+
+    Args:
+        image: Original RGB image of shape (H, W, 3).
+        target: Ground truth binary mask of shape (H, W).
+        prediction_a: Binary mask predicted by the first model.
+        prediction_b: Binary mask predicted by the second model.
+        name_a: Name of the first segmentation model.
+        name_b: Name of the second segmentation model.
+        title: Optional overall figure title.
+
+    Returns:
+        Matplotlib figure containing six comparison panels.
+
+    Raises:
+        ValueError: If the image or segmentation masks are invalid.
+    """
+    if image.ndim != 3 or image.shape[2] != 3:
+        raise ValueError("Image must have shape (H, W, 3).")
+
+    if image.shape[:2] != target.shape:
+        raise ValueError("Image and target must have matching spatial dimensions.")
+
+    error_map_a = create_error_map(prediction_a, target)
+    error_map_b = create_error_map(prediction_b, target)
+
+    figure, axes = plt.subplots(2, 3, figsize=(15, 10))
+
+    axes[0, 0].imshow(image)
+    axes[0, 0].set_title("Original image")
+
+    axes[1, 0].imshow(target, cmap="gray", vmin=0, vmax=1)
+    axes[1, 0].set_title("Ground truth")
+
+    axes[0, 1].imshow(prediction_a, cmap="gray", vmin=0, vmax=1)
+    axes[0, 1].set_title(f"{name_a} prediction")
+
+    axes[0, 2].imshow(error_map_a)
+    axes[0, 2].set_title(f"{name_a} error map")
+
+    axes[1, 1].imshow(prediction_b, cmap="gray", vmin=0, vmax=1)
+    axes[1, 1].set_title(f"{name_b} prediction")
+
+    axes[1, 2].imshow(error_map_b)
+    axes[1, 2].set_title(f"{name_b} error map")
+
+    for axis in axes.flat:
+        axis.axis("off")
+
+    if title:
+        figure.suptitle(title, fontsize=14)
+
+    figure.legend(handles=create_error_map_legend(), loc="lower center", ncol=4)
+
+    figure.subplots_adjust(left=0.03, right=0.97, bottom=0.10, top=0.90, wspace=0.08, hspace=0.25)
+
+    return figure
+
+def save_figure(figure: Figure, output_path: str | Path, dpi: int = 150) -> Path:
+    """Save a Matplotlib figure to disk.
+
+    Args:
+        figure: Matplotlib figure to save.
+        output_path: Destination file path.
+        dpi: Output resolution in dots per inch.
+
+    Returns:
+        Path to the saved figure.
+
+    Raises:
+        ValueError: If the resolution is invalid or the file extension is missing.
+    """
+    if dpi <= 0:
+        raise ValueError("Figure resolution must be strictly positive.")
+
+    output_path = Path(output_path)
+
+    if not output_path.suffix:
+        raise ValueError("Output path must include a file extension.")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    figure.savefig(output_path, dpi=dpi, bbox_inches="tight", facecolor="white")
+
+    return output_path

@@ -63,3 +63,6 @@ results/perceptual_duplicates_reviewed.tmp
 # Temporary baseline evaluation results
 results/baselines/**/smoke_tests/
 results/baselines/cli_checks/
+
+# Temporary visualization outputs
+figures/smoke_tests/
