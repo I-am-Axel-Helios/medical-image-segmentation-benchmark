@@ -178,7 +178,7 @@ The manifests `data/splits/train.csv`, `val.csv` and `test.csv` define the share
 
 | Approach | Type | Status |
 |---|---|---|
-| Classical baseline | Image processing | Planned |
+| Otsu and K-means baselines | Image processing | Evaluated |
 | U-Net | CNN encoder-decoder | Planned |
 | DeepLabV3+ | CNN with atrous convolutions | Planned |
 | SegFormer | Transformer-based segmentation | Planned |
@@ -199,7 +199,7 @@ Secondary metrics:
 - Pixel accuracy.
 - Balanced accuracy.
 
-Both macro and micro aggregation will be investigated.
+Macro and micro aggregation are implemented and used for baseline evaluation.
 
 ### 5.3. Computational Evaluation
 
@@ -262,12 +262,20 @@ medical-image-segmentation-benchmark/
 │       ├── val.csv
 │       └── test.csv
 ├── figures/
-│   └── dataset/
+│   ├── dataset/
+│   └── baselines/
+│       └── val/  # 12 PNG
 ├── results/
 │   ├── dataset_statistics.csv
 │   ├── dataset_issues.csv
 │   ├── perceptual_duplicates_reviewed.csv
-│   └── image_groups.csv
+│   ├── image_groups.csv
+│   └── baselines/
+│       ├── val_per_image.csv
+│       ├── val_summary.csv
+│       ├── val_qualitative_selection.csv
+│       ├── test_per_image.csv
+│       └── test_summary.csv
 ├── scripts/
 │   ├── download_dataset.py
 │   ├── explore_dataset.py
@@ -275,12 +283,26 @@ medical-image-segmentation-benchmark/
 │   ├── check_perceptual_duplicates.py
 │   ├── save_duplicate_annotations.py
 │   ├── build_image_groups.py
-│   └── create_dataset_splits.py
+│   ├── create_dataset_splits.py
+│   ├── evaluate_baselines.py
+│   ├── select_qualitative_examples.py
+│   └── visualize_baselines.py
 ├── src/
+│   ├── evaluation/
+│   │   ├── evaluator.py
+│   │   └── metrics.py
+│   ├── models/
+│   │   └── baseline.py
 │   └── utils/
-│       └── union_find.py
+│       ├── union_find.py
+│       └── visualization.py
 ├── tests/
-│   └── test_union_find.py
+│   ├── test_baseline.py
+│   ├── test_evaluate_baselines.py
+│   ├── test_evaluator.py
+│   ├── test_metrics.py
+│   ├── test_union_find.py
+│   └── test_visualization.py
 ├── .gitignore
 ├── requirements.txt
 ├── README.md
@@ -343,13 +365,25 @@ python -m unittest discover -s tests -p "test_union_find.py" -v
 
 Candidate screening can be rerun with `python scripts/check_perceptual_duplicates.py`. Manual review is not required when reusing the existing annotations.
 
+### 8.7. Evaluate Classical Baselines
+
+```powershell
+python scripts/evaluate_baselines.py --split val --seed 42
+python scripts/evaluate_baselines.py --split test --configurations otsu_binary kmeans_brighter --seed 42
+python -m unittest discover -s tests -v
+```
+
+Per-image and aggregate results are saved in `results/baselines/`. Configurations are selected on validation data before test evaluation.
+
+The `select_qualitative_examples.py` and `visualize_baselines.py` scripts select and visualize validation examples. The 12 generated figures are available in `figures/baselines/val/`.
+
 ## 9. Project Roadmap
 
 - [x] 0. Segmentation fundamentals
 - [x] 1. Evaluation metrics
 - [x] 2. Dataset selection and exploration
 - [x] 3. Data preparation
-- [ ] 4. Classical segmentation baseline
+- [x] 4. Classical segmentation baseline
 - [ ] 5. U-Net architecture
 - [ ] 6. Segmentation loss functions
 - [ ] 7. U-Net training
@@ -381,7 +415,32 @@ Completed:
 - Union-Find group construction and validation.
 - Group-aware stratified splitting, export and SHA-256 validation of all three manifests.
 
-No segmentation model has been trained or evaluated yet.
+- Implementation of metrics, evaluator and classical baselines.
+- Comparison of eight configurations on validation data, followed by test evaluation of `otsu_binary` and `kmeans_brighter`.
+- Generation of 12 qualitative validation figures with predicted masks and TP/TN/FP/FN maps.
+
+### 10.1. Baseline Test Results
+
+150 images, 300 predictions, seed 42, local CPU execution.
+
+| Metric | Otsu | K-means |
+|---|---:|---:|
+| Macro Accuracy | 55.78% | 48.10% |
+| Macro Precision | 25.91% | 23.20% |
+| Macro Dice | 35.28% | 33.46% |
+| Dice standard deviation | 22.84% | 22.34% |
+| Micro Dice | 37.02% | 35.15% |
+| Macro IoU | 24.14% | 22.67% |
+| Micro IoU | 22.72% | 21.32% |
+| Mean inference time | 0.58 ms | 103.36 ms |
+
+Otsu achieves a 1.82 percentage-point higher Macro Dice and approximately 179 times lower mean latency in this environment. These measurements do not establish a universal comparison of the algorithms.
+
+### 10.2. Qualitative Analysis
+
+Validation examples show extensive false positives on surrounding tissue, errors associated with reflections and illumination, and difficulties with small lesions. Favorable cases show that sufficient contrast can enable good overlap without learning. Selected examples are not representative estimates of overall performance.
+
+No neural segmentation model has been trained or evaluated yet.
 
 ## 11. Methodological Limitations
 
@@ -392,6 +451,8 @@ No segmentation model has been trained or evaluated yet.
 - Split reproducibility has been verified in the current local environment, not across library versions.
 - Segmentation annotations may contain uncertainty.
 - Acquisition-specific visual artifacts may introduce shortcut learning.
+- Classical baselines rely on photometric features and do not explicitly model lesion semantics.
+- CPU timings depend on hardware and measurement protocol.
 - External validation has not yet been performed.
 
 The project is intended for educational and experimental research purposes, not clinical deployment.
@@ -418,6 +479,6 @@ French version: [README.fr.md](README.fr.md)
 
 Work in progress.
 
-Current milestone: Experimental split preparation completed and validated.
+Current milestone: Classical baselines implemented and evaluated.
 
-Next milestone: Classical segmentation baseline. PyTorch data loading and transforms will be implemented before training.
+Next milestone: U-Net architecture. PyTorch data loading and transforms will be implemented before training.

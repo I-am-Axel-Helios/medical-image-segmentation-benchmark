@@ -178,7 +178,7 @@ Les manifests `data/splits/train.csv`, `val.csv` et `test.csv` définissent le d
 
 | Approche | Type | Statut |
 |---|---|---|
-| Baseline classique | Traitement d'images | Prévue |
+| Baselines Otsu et K-means | Traitement d'images | Évaluées |
 | U-Net | CNN encodeur-décodeur | Prévue |
 | DeepLabV3+ | CNN à convolutions dilatées | Prévue |
 | SegFormer | Segmentation à base de Transformers | Prévue |
@@ -199,7 +199,7 @@ Métriques secondaires :
 - Pixel accuracy.
 - Balanced accuracy.
 
-Les agrégations macro et micro seront étudiées.
+Les agrégations macro et micro sont implémentées et utilisées pour les baselines.
 
 ### 5.3. Évaluation computationnelle
 
@@ -262,12 +262,20 @@ medical-image-segmentation-benchmark/
 │       ├── val.csv
 │       └── test.csv
 ├── figures/
-│   └── dataset/
+│   ├── dataset/
+│   └── baselines/
+│       └── val/  # 12 PNG
 ├── results/
 │   ├── dataset_statistics.csv
 │   ├── dataset_issues.csv
 │   ├── perceptual_duplicates_reviewed.csv
-│   └── image_groups.csv
+│   ├── image_groups.csv
+│   └── baselines/
+│       ├── val_per_image.csv
+│       ├── val_summary.csv
+│       ├── val_qualitative_selection.csv
+│       ├── test_per_image.csv
+│       └── test_summary.csv
 ├── scripts/
 │   ├── download_dataset.py
 │   ├── explore_dataset.py
@@ -275,12 +283,26 @@ medical-image-segmentation-benchmark/
 │   ├── check_perceptual_duplicates.py
 │   ├── save_duplicate_annotations.py
 │   ├── build_image_groups.py
-│   └── create_dataset_splits.py
+│   ├── create_dataset_splits.py
+│   ├── evaluate_baselines.py
+│   ├── select_qualitative_examples.py
+│   └── visualize_baselines.py
 ├── src/
+│   ├── evaluation/
+│   │   ├── evaluator.py
+│   │   └── metrics.py
+│   ├── models/
+│   │   └── baseline.py
 │   └── utils/
-│       └── union_find.py
+│       ├── union_find.py
+│       └── visualization.py
 ├── tests/
-│   └── test_union_find.py
+│   ├── test_baseline.py
+│   ├── test_evaluate_baselines.py
+│   ├── test_evaluator.py
+│   ├── test_metrics.py
+│   ├── test_union_find.py
+│   └── test_visualization.py
 ├── .gitignore
 ├── requirements.txt
 ├── README.md
@@ -343,13 +365,25 @@ python -m unittest discover -s tests -p "test_union_find.py" -v
 
 La recherche de paires candidates peut être relancée avec `python scripts/check_perceptual_duplicates.py`. La revue manuelle n'est pas nécessaire pour réutiliser les annotations existantes.
 
+### 8.7. Évaluation des baselines classiques
+
+```powershell
+python scripts/evaluate_baselines.py --split val --seed 42
+python scripts/evaluate_baselines.py --split test --configurations otsu_binary kmeans_brighter --seed 42
+python -m unittest discover -s tests -v
+```
+
+Les résultats par image et agrégés sont enregistrés dans `results/baselines/`. Les configurations sont sélectionnées sur la validation avant l'évaluation sur le test.
+
+Les scripts `select_qualitative_examples.py` et `visualize_baselines.py` permettent de sélectionner et de visualiser les exemples de validation. Les 12 planches obtenues sont disponibles dans `figures/baselines/val/`.
+
 ## 9. Roadmap du projet
 
 - [x] 0. Fondamentaux de la segmentation
 - [x] 1. Métriques d'évaluation
 - [x] 2. Sélection et exploration du dataset
 - [x] 3. Préparation des données
-- [ ] 4. Baseline de segmentation classique
+- [x] 4. Baseline de segmentation classique
 - [ ] 5. Architecture U-Net
 - [ ] 6. Fonctions de coût de segmentation
 - [ ] 7. Entraînement de U-Net
@@ -381,7 +415,32 @@ Travaux réalisés :
 - Construction et validation des groupes Union-Find.
 - Découpage stratifié par groupes, export et validation SHA-256 des trois manifests.
 
-Aucun modèle de segmentation n'a encore été entraîné ou évalué.
+- Implémentation des métriques, de l'évaluateur et des baselines classiques.
+- Comparaison de huit configurations sur la validation, puis évaluation de `otsu_binary` et `kmeans_brighter` sur le test.
+- Génération de 12 planches qualitatives de validation avec masques prédits et cartes TP/TN/FP/FN.
+
+### 10.1. Résultats des baselines sur le test
+
+150 images, 300 prédictions, graine 42, exécution locale sur CPU.
+
+| Métrique | Otsu | K-means |
+|---|---:|---:|
+| Macro Accuracy | 55,78 % | 48,10 % |
+| Macro Precision | 25,91 % | 23,20 % |
+| Macro Dice | 35,28 % | 33,46 % |
+| Écart-type du Dice | 22,84 % | 22,34 % |
+| Micro Dice | 37,02 % | 35,15 % |
+| Macro IoU | 24,14 % | 22,67 % |
+| Micro IoU | 22,72 % | 21,32 % |
+| Temps moyen d'inférence | 0,58 ms | 103,36 ms |
+
+Otsu obtient un Macro Dice supérieur de 1,82 point de pourcentage et une latence moyenne environ 179 fois plus faible dans cet environnement. Ces mesures ne constituent pas une comparaison universelle des algorithmes.
+
+### 10.2. Analyse qualitative
+
+Les exemples de validation montrent des faux positifs étendus sur les tissus environnants, des erreurs liées aux reflets et à l’éclairage, ainsi que des difficultés sur les petites lésions. Les cas favorables montrent qu’un contraste suffisant peut permettre un bon recouvrement sans apprentissage. Les exemples sélectionnés ne constituent pas un échantillon représentatif des performances globales.
+
+Aucun réseau neuronal de segmentation n’a encore été entraîné ou évalué.
 
 ## 11. Limites méthodologiques
 
@@ -392,6 +451,8 @@ Aucun modèle de segmentation n'a encore été entraîné ou évalué.
 - La reproductibilité des splits est vérifiée dans l’environnement local actuel, pas entre différentes versions des bibliothèques.
 - Les annotations de segmentation peuvent présenter des incertitudes.
 - Les artefacts propres aux acquisitions peuvent favoriser l'apprentissage de raccourcis.
+- Les baselines reposent sur les caractéristiques photométriques et ne modélisent pas explicitement la sémantique des lésions.
+- Les temps CPU dépendent du matériel et du protocole de mesure.
 - Aucune validation externe n'a encore été réalisée.
 
 Le projet est destiné à des fins pédagogiques et de recherche expérimentale, et non à un déploiement clinique.
@@ -418,6 +479,6 @@ Version anglaise : [README.md](README.md)
 
 Projet en cours de développement.
 
-Étape actuelle : Préparation du découpage expérimental terminée et validée.
+Étape actuelle : Baselines classiques implémentées et évaluées.
 
-Prochaine étape : Baseline de segmentation classique. Le chargement PyTorch et les transformations seront implémentés avant les entraînements.
+Prochaine étape : Architecture U-Net. Le chargement PyTorch et les transformations seront implémentés avant les entraînements.
