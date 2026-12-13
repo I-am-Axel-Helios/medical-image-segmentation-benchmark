@@ -294,6 +294,8 @@ medical-image-segmentation-benchmark/
 │   ├── models/
 │   │   ├── baseline.py
 │   │   └── unet.py
+│   ├── training/
+│   │   └── losses.py
 │   └── utils/
 │       ├── union_find.py
 │       └── visualization.py
@@ -301,6 +303,7 @@ medical-image-segmentation-benchmark/
 │   ├── test_baseline.py
 │   ├── test_evaluate_baselines.py
 │   ├── test_evaluator.py
+│   ├── test_losses.py
 │   ├── test_metrics.py
 │   ├── test_unet.py
 │   ├── test_union_find.py
@@ -388,7 +391,18 @@ python -m unittest discover -s tests -p "test_unet.py" -v
 python -m unittest discover -s tests -v
 ```
 
-These commands run the 66 U-Net tests and the full 455-test suite, respectively. U-Net-specific tests require neither a GPU nor a dataset download.
+These commands run the 66 U-Net tests and the current full 513-test suite, respectively. U-Net-specific tests require neither a GPU nor a dataset download.
+
+### 8.9. Validate loss functions
+
+From the repository root:
+
+```powershell
+python -m unittest discover -s tests -p "test_losses.py" -v
+python -m unittest discover -s tests
+```
+
+On CPU, the device mismatch test is skipped when CUDA is unavailable.
 
 ## 9. Project Roadmap
 
@@ -398,7 +412,7 @@ These commands run the 66 U-Net tests and the full 455-test suite, respectively.
 - [x] 3. Data preparation
 - [x] 4. Classical segmentation baseline
 - [x] 5. U-Net architecture
-- [ ] 6. Segmentation loss functions
+- [x] 6. Segmentation loss functions
 - [ ] 7. U-Net training
 - [ ] 8. Qualitative evaluation
 - [ ] 9. DeepLabV3+
@@ -487,6 +501,29 @@ Tests cover tensor shapes, parameters, invalid inputs, logits, numerical stabili
 
 Optimization steps use synthetic data and BCEWithLogitsLoss for technical validation. No neural model has yet been trained or evaluated on Kvasir-SEG; no neural segmentation scores are available.
 
+### 10.4. Loss Functions and Technical Validation
+
+- BCE and weighted BCE available through `torch.nn.BCEWithLogitsLoss` (`pos_weight` for weighting).
+- `SoftDiceLoss`: internal sigmoid, image-wise Dice averaged across the batch, configurable epsilon (10⁻⁶ by default) in numerator and denominator.
+- `BCEDiceLoss`: alpha × BCE + (1 − alpha) × Dice, with configurable alpha (0.5 by default).
+- Dice computations use at least FP32 for FP16/BF16 inputs while preserving FP64.
+- Focal Loss studied theoretically; implementation deferred.
+
+| Synthetic smoke test | Value |
+|---|---:|
+| BCE | 0.337539 |
+| Soft Dice Loss | 0.277778 |
+| BCE + Dice Loss | 0.307658 |
+
+Gradients were finite, non-zero and had the expected signs on this example.
+
+| Suite | Passed | Skipped | CPU duration (s) |
+|---|---:|---:|---:|
+| Loss functions | 57 | 1 | 2.814 |
+| Full suite | 512 | 1 | 26.470 |
+
+No failures or errors. The CUDA test is skipped on the local machine. GPU validation and experimental comparison of losses remain pending. No training on Kvasir-SEG has been performed yet.
+
 ## 11. Methodological Limitations
 
 - All masks in the current dataset contain foreground pixels.
@@ -524,6 +561,6 @@ French version: [README.fr.md](README.fr.md)
 
 Work in progress.
 
-Current milestone: Classical baselines evaluated and U-Net architecture implemented and technically validated on CPU.
+Current milestone: Classical baselines evaluated, U-Net architecture and loss functions implemented and validated on CPU.
 
-Next milestone: Segmentation loss functions (BCE, Dice and combined BCE + Dice). PyTorch data loading and transforms will be implemented before training.
+Next milestone: U-Net training, starting with the PyTorch Dataset, transforms, DataLoaders and training engine before GPU execution.

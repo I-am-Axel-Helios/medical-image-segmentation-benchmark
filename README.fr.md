@@ -294,6 +294,8 @@ medical-image-segmentation-benchmark/
 │   ├── models/
 │   │   ├── baseline.py
 │   │   └── unet.py
+│   ├── training/
+│   │   └── losses.py
 │   └── utils/
 │       ├── union_find.py
 │       └── visualization.py
@@ -301,6 +303,7 @@ medical-image-segmentation-benchmark/
 │   ├── test_baseline.py
 │   ├── test_evaluate_baselines.py
 │   ├── test_evaluator.py
+│   ├── test_losses.py
 │   ├── test_metrics.py
 │   ├── test_unet.py
 │   ├── test_union_find.py
@@ -388,7 +391,18 @@ python -m unittest discover -s tests -p "test_unet.py" -v
 python -m unittest discover -s tests -v
 ```
 
-Ces commandes exécutent respectivement les 66 tests du U-Net et les 455 tests de la suite globale. Aucun GPU ni téléchargement du dataset n’est nécessaire pour les tests spécifiques au U-Net.
+Ces commandes exécutent respectivement les 66 tests du U-Net et les 513 tests de la suite globale actuelle. Aucun GPU ni téléchargement du dataset n’est nécessaire pour les tests spécifiques au U-Net.
+
+### 8.9. Validation des fonctions de coût
+
+Depuis la racine du dépôt :
+
+```powershell
+python -m unittest discover -s tests -p "test_losses.py" -v
+python -m unittest discover -s tests
+```
+
+Sur CPU, le test de périphériques incompatibles est ignoré lorsque CUDA est indisponible.
 
 ## 9. Roadmap du projet
 
@@ -398,7 +412,7 @@ Ces commandes exécutent respectivement les 66 tests du U-Net et les 455 tests d
 - [x] 3. Préparation des données
 - [x] 4. Baseline de segmentation classique
 - [x] 5. Architecture U-Net
-- [ ] 6. Fonctions de coût de segmentation
+- [x] 6. Fonctions de coût de segmentation
 - [ ] 7. Entraînement de U-Net
 - [ ] 8. Évaluation qualitative
 - [ ] 9. DeepLabV3+
@@ -487,6 +501,29 @@ Les tests vérifient les dimensions, les paramètres, les entrées invalides, le
 
 Les itérations d'optimisation utilisent des données synthétiques et BCEWithLogitsLoss à des fins de validation technique. Aucun modèle neuronal n'a encore été entraîné ni évalué sur Kvasir-SEG ; aucun score de segmentation neuronal n'est disponible.
 
+### 10.4. Fonctions de coût et validation technique
+
+- BCE et BCE pondérée disponibles via `torch.nn.BCEWithLogitsLoss` (`pos_weight` pour la pondération).
+- `SoftDiceLoss` : sigmoid interne, Dice par image puis moyenne sur le batch, epsilon configurable (10⁻⁶ par défaut) au numérateur et au dénominateur.
+- `BCEDiceLoss` : combinaison alpha × BCE + (1 − alpha) × Dice, alpha configurable (0,5 par défaut).
+- Calculs Dice en FP32 au minimum pour les entrées FP16/BF16 ; conservation du FP64.
+- Focal Loss étudiée théoriquement, implémentation reportée.
+
+| Smoke Test synthétique | Valeur |
+|---|---:|
+| BCE | 0,337539 |
+| Soft Dice Loss | 0,277778 |
+| BCE + Dice Loss | 0,307658 |
+
+Gradients finis, non nuls et de signes attendus sur cet exemple.
+
+| Suite | Réussis | Ignorés | Durée CPU (s) |
+|---|---:|---:|---:|
+| Fonctions de coût | 57 | 1 | 2,814 |
+| Suite globale | 512 | 1 | 26,470 |
+
+Aucun échec ni erreur. Le test CUDA est ignoré sur la machine locale. La validation GPU et la comparaison expérimentale des losses restent à réaliser. Aucun entraînement sur Kvasir-SEG n'a encore été effectué.
+
 ## 11. Limites méthodologiques
 
 - Tous les masques du dataset actuel contiennent des pixels positifs.
@@ -524,6 +561,6 @@ Version anglaise : [README.md](README.md)
 
 Projet en cours de développement.
 
-Étape actuelle : Baselines classiques évaluées et architecture U-Net implémentée et validée techniquement sur CPU.
+Étape actuelle : Baselines classiques évaluées, architecture U-Net et fonctions de coût implémentées et validées sur CPU.
 
-Prochaine étape : Fonctions de coût de segmentation (BCE, Dice et combinaison BCE + Dice). Le chargement PyTorch et les transformations seront implémentés avant les entraînements.
+Prochaine étape : Entraînement du U-Net, en commençant par le Dataset PyTorch, les transformations, les DataLoaders et le moteur d'entraînement avant le lancement GPU.
