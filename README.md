@@ -179,7 +179,7 @@ The manifests `data/splits/train.csv`, `val.csv` and `test.csv` define the share
 | Approach | Type | Status |
 |---|---|---|
 | Otsu and K-means baselines | Image processing | Evaluated |
-| U-Net | CNN encoder-decoder | Planned |
+| U-Net | CNN encoder-decoder | Implemented and technically validated; training pending |
 | DeepLabV3+ | CNN with atrous convolutions | Planned |
 | SegFormer | Transformer-based segmentation | Planned |
 
@@ -247,7 +247,7 @@ Local CPU execution is prioritized for:
 
 Google Colab GPU resources will primarily be used for computationally intensive model training and evaluation.
 
-The proposed main benchmark resolution is 256 x 256 pixels, with 128 x 128 pixels reserved for lightweight CPU tests.
+The target resolution is 256 x 256 pixels, validated through a CPU forward pass with the reference U-Net. Lightweight tests primarily use synthetic tensors with reduced spatial resolution and model width.
 
 The final resizing, preprocessing and PyTorch data loading protocol remains to be implemented.
 
@@ -292,7 +292,8 @@ medical-image-segmentation-benchmark/
 │   │   ├── evaluator.py
 │   │   └── metrics.py
 │   ├── models/
-│   │   └── baseline.py
+│   │   ├── baseline.py
+│   │   └── unet.py
 │   └── utils/
 │       ├── union_find.py
 │       └── visualization.py
@@ -301,6 +302,7 @@ medical-image-segmentation-benchmark/
 │   ├── test_evaluate_baselines.py
 │   ├── test_evaluator.py
 │   ├── test_metrics.py
+│   ├── test_unet.py
 │   ├── test_union_find.py
 │   └── test_visualization.py
 ├── .gitignore
@@ -377,6 +379,17 @@ Per-image and aggregate results are saved in `results/baselines/`. Configuration
 
 The `select_qualitative_examples.py` and `visualize_baselines.py` scripts select and visualize validation examples. The 12 generated figures are available in `figures/baselines/val/`.
 
+### 8.8. Validate U-Net
+
+From the repository root:
+
+```powershell
+python -m unittest discover -s tests -p "test_unet.py" -v
+python -m unittest discover -s tests -v
+```
+
+These commands run the 66 U-Net tests and the full 455-test suite, respectively. U-Net-specific tests require neither a GPU nor a dataset download.
+
 ## 9. Project Roadmap
 
 - [x] 0. Segmentation fundamentals
@@ -384,7 +397,7 @@ The `select_qualitative_examples.py` and `visualize_baselines.py` scripts select
 - [x] 2. Dataset selection and exploration
 - [x] 3. Data preparation
 - [x] 4. Classical segmentation baseline
-- [ ] 5. U-Net architecture
+- [x] 5. U-Net architecture
 - [ ] 6. Segmentation loss functions
 - [ ] 7. U-Net training
 - [ ] 8. Qualitative evaluation
@@ -419,6 +432,9 @@ Completed:
 - Comparison of eight configurations on validation data, followed by test evaluation of `otsu_binary` and `kmeans_brighter`.
 - Generation of 12 qualitative validation figures with predicted masks and TP/TN/FP/FN maps.
 
+- Modular U-Net implementation and technical validation.
+- Successful execution of 66 new tests and all 455 regression tests on CPU.
+
 ### 10.1. Baseline Test Results
 
 150 images, 300 predictions, seed 42, local CPU execution.
@@ -440,7 +456,36 @@ Otsu achieves a 1.82 percentage-point higher Macro Dice and approximately 179 ti
 
 Validation examples show extensive false positives on surrounding tissue, errors associated with reflections and illumination, and difficulties with small lesions. Favorable cases show that sufficient contrast can enable good overlap without learning. Selected examples are not representative estimates of overall performance.
 
-No neural segmentation model has been trained or evaluated yet.
+### 10.3. U-Net Architecture and Technical Validation
+
+The `src/models/unet.py` module implements a configurable U-Net initialized without pretrained weights. It includes `DoubleConv` (two 3 x 3 convolutions each followed by Batch Normalization and ReLU), `Down` (MaxPool2d followed by DoubleConv), `Up` (transposed convolution, skip connection concatenation and DoubleConv), and `UNet` (assembly and 1 x 1 segmentation head).
+
+| Characteristic | Reference configuration |
+|---|---:|
+| Input / output channels | 3 / 1 |
+| Base channels | 32 |
+| Encoder channel progression | 32, 64, 128, 256, 512 |
+| Decoder channel progression | 256, 128, 64, 32 |
+| Skip connections | 4 |
+| Trainable parameters | 7,763,041 |
+| FP32 parameter memory only | 29.61 MiB |
+| Target resolution | 256 x 256 |
+
+The model accepts NCHW tensors with spatial dimensions that are positive multiples of 16. It returns raw logits without a final sigmoid or threshold. The bottleneck Batch Normalization constraint is checked in training mode.
+
+| Test suite | Passing tests |
+|---|---:|
+| DoubleConv | 10/10 |
+| Down | 10/10 |
+| Up | 15/15 |
+| UNet | 24/24 |
+| Technical training and serialization | 7/7 |
+| Total U-Net | 66/66 |
+| Full suite | 455/455 |
+
+Tests cover tensor shapes, parameters, invalid inputs, logits, numerical stability, backpropagation, Adam weight updates, `state_dict` saving and loading, and CPU inference at the target resolution. The U-Net suite took 7.434 s and the full suite took 30.938 s in the local environment. No Colab compute units were consumed for this milestone.
+
+Optimization steps use synthetic data and BCEWithLogitsLoss for technical validation. No neural model has yet been trained or evaluated on Kvasir-SEG; no neural segmentation scores are available.
 
 ## 11. Methodological Limitations
 
@@ -479,6 +524,6 @@ French version: [README.fr.md](README.fr.md)
 
 Work in progress.
 
-Current milestone: Classical baselines implemented and evaluated.
+Current milestone: Classical baselines evaluated and U-Net architecture implemented and technically validated on CPU.
 
-Next milestone: U-Net architecture. PyTorch data loading and transforms will be implemented before training.
+Next milestone: Segmentation loss functions (BCE, Dice and combined BCE + Dice). PyTorch data loading and transforms will be implemented before training.
