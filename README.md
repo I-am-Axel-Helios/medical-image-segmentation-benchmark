@@ -33,6 +33,7 @@ The objective is to implement and compare several segmentation approaches under 
 - Matplotlib
 - Git
 - Google Colab
+- PyYAML
 
 ## 4. Dataset
 
@@ -179,7 +180,7 @@ The manifests `data/splits/train.csv`, `val.csv` and `test.csv` define the share
 | Approach | Type | Status |
 |---|---|---|
 | Otsu and K-means baselines | Image processing | Evaluated |
-| U-Net | CNN encoder-decoder | Implemented and technically validated; training pending |
+| U-Net | CNN encoder-decoder | Trained and validated; test evaluation pending |
 | DeepLabV3+ | CNN with atrous convolutions | Planned |
 | SegFormer | Transformer-based segmentation | Planned |
 
@@ -199,7 +200,7 @@ Secondary metrics:
 - Pixel accuracy.
 - Balanced accuracy.
 
-Macro and micro aggregation are implemented and used for baseline evaluation.
+Macro and micro aggregation are used for baselines and U-Net.
 
 ### 5.3. Computational Evaluation
 
@@ -249,7 +250,7 @@ Google Colab GPU resources will primarily be used for computationally intensive 
 
 The target resolution is 256 x 256 pixels, validated through a CPU forward pass with the reference U-Net. Lightweight tests primarily use synthetic tensors with reduced spatial resolution and model width.
 
-The final resizing, preprocessing and PyTorch data loading protocol remains to be implemented.
+The PyTorch pipeline uses RGB images normalized to [0, 1], binary masks resized using nearest-neighbor interpolation, and synchronized geometric augmentations. Augmentations are restricted to training. The Colab launcher restores the dataset from Google Drive, validates splits, and persists checkpoints and results on Drive.
 
 ## 7. Repository Structure
 
@@ -263,19 +264,29 @@ medical-image-segmentation-benchmark/
 │       └── test.csv
 ├── figures/
 │   ├── dataset/
-│   └── baselines/
-│       └── val/  # 12 PNG
+│   ├── baselines/
+│   │   └── val/  # 12 PNG
+│   └── unet_bce_dice/  # 5 PNG
 ├── results/
 │   ├── dataset_statistics.csv
 │   ├── dataset_issues.csv
 │   ├── perceptual_duplicates_reviewed.csv
 │   ├── image_groups.csv
-│   └── baselines/
-│       ├── val_per_image.csv
-│       ├── val_summary.csv
-│       ├── val_qualitative_selection.csv
-│       ├── test_per_image.csv
-│       └── test_summary.csv
+│   ├── baselines/
+│   │   ├── val_per_image.csv
+│   │   ├── val_summary.csv
+│   │   ├── val_qualitative_selection.csv
+│   │   ├── test_per_image.csv
+│   │   └── test_summary.csv
+│   └── unet_bce_dice/
+│       ├── config.yaml
+│       └── history.csv
+├── configs/
+│   └── unet.yaml
+├── notebooks/
+│   └── colab_launcher.ipynb
+├── checkpoints/
+│   └── unet_bce_dice/  # best.pt, last.pt (local / Drive)
 ├── scripts/
 │   ├── download_dataset.py
 │   ├── explore_dataset.py
@@ -286,8 +297,14 @@ medical-image-segmentation-benchmark/
 │   ├── create_dataset_splits.py
 │   ├── evaluate_baselines.py
 │   ├── select_qualitative_examples.py
-│   └── visualize_baselines.py
+│   ├── visualize_baselines.py
+│   ├── train.py
+│   └── plot_training_history.py
 ├── src/
+│   ├── datasets/
+│   │   ├── dataset.py
+│   │   ├── transforms.py
+│   │   └── dataloaders.py
 │   ├── evaluation/
 │   │   ├── evaluator.py
 │   │   └── metrics.py
@@ -295,7 +312,9 @@ medical-image-segmentation-benchmark/
 │   │   ├── baseline.py
 │   │   └── unet.py
 │   ├── training/
-│   │   └── losses.py
+│   │   ├── losses.py
+│   │   ├── trainer.py
+│   │   └── callbacks.py
 │   └── utils/
 │       ├── union_find.py
 │       └── visualization.py
@@ -307,14 +326,20 @@ medical-image-segmentation-benchmark/
 │   ├── test_metrics.py
 │   ├── test_unet.py
 │   ├── test_union_find.py
-│   └── test_visualization.py
+│   ├── test_visualization.py
+│   ├── test_dataset.py
+│   ├── test_transforms.py
+│   ├── test_dataloaders.py
+│   ├── test_callbacks.py
+│   ├── test_train.py
+│   └── test_trainer.py
 ├── .gitignore
 ├── requirements.txt
 ├── README.md
 └── README.fr.md
 ```
 
-The repository structure will evolve progressively as new components are implemented.
+This tree shows the main confirmed files and is not exhaustive. The repository structure will evolve progressively as new components are implemented.
 
 Raw datasets, virtual environments, and large generated artifacts are excluded from version control.
 
@@ -391,7 +416,7 @@ python -m unittest discover -s tests -p "test_unet.py" -v
 python -m unittest discover -s tests -v
 ```
 
-These commands run the 66 U-Net tests and the current full 513-test suite, respectively. U-Net-specific tests require neither a GPU nor a dataset download.
+These commands run the 66 U-Net tests and the current full suite (789 discovered tests), respectively. U-Net-specific tests require neither a GPU nor a dataset download.
 
 ### 8.9. Validate loss functions
 
@@ -404,6 +429,17 @@ python -m unittest discover -s tests
 
 On CPU, the device mismatch test is skipped when CUDA is unavailable.
 
+### 8.10. Train U-Net and visualize training history
+
+Open `notebooks/colab_launcher.ipynb` in Google Colab with a GPU. Configure the Git reference and Google Drive storage, then run preparation, validation and training cells. The launcher supports Windows archive restoration (normalized path separators), persistent checkpoints and resuming training.
+
+After copying `results/unet_bce_dice/` back to the local machine:
+
+```powershell
+python -m scripts.plot_training_history --history results/unet_bce_dice/history.csv --output-dir figures/unet_bce_dice --dpi 150
+python -m unittest discover -s tests -v
+```
+
 ## 9. Project Roadmap
 
 - [x] 0. Segmentation fundamentals
@@ -413,7 +449,7 @@ On CPU, the device mismatch test is skipped when CUDA is unavailable.
 - [x] 4. Classical segmentation baseline
 - [x] 5. U-Net architecture
 - [x] 6. Segmentation loss functions
-- [ ] 7. U-Net training
+- [x] 7. U-Net training
 - [ ] 8. Qualitative evaluation
 - [ ] 9. DeepLabV3+
 - [ ] 10. SegFormer
@@ -499,7 +535,7 @@ The model accepts NCHW tensors with spatial dimensions that are positive multipl
 
 Tests cover tensor shapes, parameters, invalid inputs, logits, numerical stability, backpropagation, Adam weight updates, `state_dict` saving and loading, and CPU inference at the target resolution. The U-Net suite took 7.434 s and the full suite took 30.938 s in the local environment. No Colab compute units were consumed for this milestone.
 
-Optimization steps use synthetic data and BCEWithLogitsLoss for technical validation. No neural model has yet been trained or evaluated on Kvasir-SEG; no neural segmentation scores are available.
+Optimization steps use synthetic data and BCEWithLogitsLoss for technical validation. These tests precede the actual training described in Section 10.5.
 
 ### 10.4. Loss Functions and Technical Validation
 
@@ -522,7 +558,58 @@ Gradients were finite, non-zero and had the expected signs on this example.
 | Loss functions | 57 | 1 | 2.814 |
 | Full suite | 512 | 1 | 26.470 |
 
-No failures or errors. The CUDA test is skipped on the local machine. GPU validation and experimental comparison of losses remain pending. No training on Kvasir-SEG has been performed yet.
+No failures or errors. The CUDA test is skipped on the local machine. The combined loss has since been used with GPU AMP (Section 10.5). Experimental comparison of losses remains pending.
+
+### 10.5. U-Net Training on Kvasir-SEG
+
+The pipeline includes a PyTorch Dataset, transforms, DataLoaders, a reusable training engine, AMP mixed precision, early stopping, and checkpoint saving/resuming. The predefined splits (700/150/150) were validated on Colab with no image or group overlap.
+
+| Configuration | Value |
+|---|---:|
+| GPU | Tesla T4 |
+| Resolution | 256 x 256 |
+| Batch size | 8 |
+| Optimizer | AdamW |
+| Learning rate | 0.001 |
+| Loss | BCE + Dice (0.5 / 0.5) |
+| Seed | 42 |
+| Mixed precision | FP16 AMP |
+| Epochs | 30 |
+| Best epoch (validation Macro Dice) | 30 |
+| Segmentation threshold | 0.5 |
+
+| Metric | Validation, epoch 30 |
+|---|---:|
+| Macro Dice | 74.8962% |
+| Micro Dice | 75.1933% |
+| Macro IoU | 64.6822% |
+| Micro IoU | 60.2478% |
+| Loss | 0.252273 |
+
+Training loss decreases from 0.607491 to 0.254665 and validation loss from 0.599270 to 0.252273. Validation Macro Dice gains 64.19 percentage points. A temporary drop at epoch 13 is followed by recovery at epoch 14; its cause has not been established. No obvious sustained overfitting is observed, but full convergence and external generalization have not been demonstrated.
+
+Validation Macro Dice exceeds Otsu (35.89%) and K-means (34.40%). This comparison is preliminary: baselines use native resolution, whereas U-Net uses 256 x 256 images. U-Net test evaluation under a harmonized protocol remains pending.
+
+| Computational measurement | Value |
+|---|---:|
+| Training time | 333.05 s |
+| Validation time | 40.92 s |
+| Total computation time | 373.97 s |
+| Mean epoch duration | 12.47 s |
+| Total session duration | 7.42 min |
+| Size of each full checkpoint | 89.03 MiB |
+
+The `best.pt` and `last.pt` files are stored outside Git. Training history contains 30 rows and 53 columns with no missing values. All 21 selected GPU tests and all 44 visualization tests passed. The final local suite discovered 789 tests: 784 passed, 5 skipped, no failures or errors (28.672 s).
+
+![Loss curves](figures/unet_bce_dice/loss_curves.png)
+
+![Dice curves](figures/unet_bce_dice/dice_curves.png)
+
+![IoU curves](figures/unet_bce_dice/iou_curves.png)
+
+![Generalization gap](figures/unet_bce_dice/generalization_gap.png)
+
+![Epoch duration](figures/unet_bce_dice/epoch_duration.png)
 
 ## 11. Methodological Limitations
 
@@ -535,6 +622,7 @@ No failures or errors. The CUDA test is skipped on the local machine. GPU valida
 - Acquisition-specific visual artifacts may introduce shortcut learning.
 - Classical baselines rely on photometric features and do not explicitly model lesion semantics.
 - CPU timings depend on hardware and measurement protocol.
+- U-Net results are based on a single training run; variability across seeds and test performance remain to be measured.
 - External validation has not yet been performed.
 
 The project is intended for educational and experimental research purposes, not clinical deployment.
@@ -561,6 +649,6 @@ French version: [README.fr.md](README.fr.md)
 
 Work in progress.
 
-Current milestone: Classical baselines evaluated, U-Net architecture and loss functions implemented and validated on CPU.
+Current milestone: U-Net trained and validated on Kvasir-SEG; convergence analysis completed.
 
-Next milestone: U-Net training, starting with the PyTorch Dataset, transforms, DataLoaders and training engine before GPU execution.
+Next milestone: qualitative evaluation of U-Net predictions and error analysis (Section 8).
