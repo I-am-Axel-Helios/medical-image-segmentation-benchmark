@@ -66,3 +66,6 @@ results/baselines/cli_checks/
 
 # Temporary visualization outputs
 figures/smoke_tests/
+
+# Temporary training validation outputs
+results/unet_smoke/

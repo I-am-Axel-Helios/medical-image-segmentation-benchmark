@@ -1,0 +1,39 @@
+
+experiment:
+  name: unet_smoke
+  seed: 42
+
+data:
+  image_size: [64, 64]
+  batch_size: 8
+  num_workers: 0
+  augment_train: false
+
+model:
+  name: unet
+  in_channels: 3
+  out_channels: 1
+  base_channels: 8
+
+loss:
+  name: bce_dice
+  alpha: 0.5
+  epsilon: 0.000001
+
+optimizer:
+  name: adamw
+  learning_rate: 0.001
+  weight_decay: 0.0001
+
+training:
+  epochs: 2
+  device: cpu
+  amp: false
+  threshold: 0.5
+  early_stopping_patience: 7
+  min_delta: 0.0
+  monitor: macro_dice
+
+output:
+  checkpoint_dir: checkpoints/unet_smoke
+  results_dir: results/unet_smoke

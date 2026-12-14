@@ -7,6 +7,6 @@ scikit-learn
 scikit-image
 requests
 tqdm
-PyYAML
+PyYAML>=6.0
 pytest
 truststore
