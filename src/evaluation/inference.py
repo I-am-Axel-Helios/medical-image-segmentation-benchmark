@@ -7,7 +7,7 @@ import pandas as pd
 
 from torch import nn
 
-from src.models.unet import UNet
+from src.models.factory import build_model
 from src.training.callbacks import load_checkpoint
 from src.datasets.dataset import KvasirSegDataset
 from src.evaluation.evaluator import aggregate_segmentation_metrics
@@ -42,16 +42,8 @@ def load_trained_model(checkpoint_path: str | Path, device: str | torch.device =
 
     config = checkpoint["config"]
     model_config = config["model"]
-    model_name = model_config["name"]
 
-    if model_name == "unet":
-        model = UNet(
-            in_channels=model_config["in_channels"],
-            out_channels=model_config["out_channels"],
-            base_channels=model_config["base_channels"],
-        )
-    else:
-        raise ValueError(f"Unsupported model architecture: {model_name}")
+    model = build_model(model_config, initialize_pretrained=False)
 
     model.load_state_dict(checkpoint["model_state_dict"], strict=True)
 

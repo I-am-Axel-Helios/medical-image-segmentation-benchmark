@@ -11,7 +11,7 @@ import torch
 import yaml
 
 from src.datasets.dataloaders import create_dataloaders
-from src.models.unet import UNet
+from src.models.factory import build_model
 from src.training.callbacks import load_checkpoint
 from src.training.losses import BCEDiceLoss
 from src.training.trainer import fit
@@ -149,9 +149,6 @@ def main() -> None:
     elif any((checkpoint_dir / name).exists() for name in ["last.pt", "best.pt"]):
         raise FileExistsError("Checkpoints already exist. Resume training or choose a new output directory.")
 
-    if model_config["name"] != "unet":
-        raise ValueError(f"Unsupported model: {model_config['name']}")
-
     if loss_config["name"] != "bce_dice":
         raise ValueError(f"Unsupported loss: {loss_config['name']}")
 
@@ -168,17 +165,8 @@ def main() -> None:
         seed=seed,
     )
 
-    model = UNet(
-        in_channels=model_config["in_channels"],
-        out_channels=model_config["out_channels"],
-        base_channels=model_config["base_channels"],
-    ).to(device)
-
-    criterion = BCEDiceLoss(
-        alpha=loss_config["alpha"],
-        epsilon=loss_config["epsilon"],
-    ).to(device)
-
+    model = build_model(model_config, initialize_pretrained=args.resume is None).to(device)
+    criterion = BCEDiceLoss(alpha=loss_config["alpha"], epsilon=loss_config["epsilon"]).to(device)
     optimizer = torch.optim.AdamW(
         model.parameters(),
         lr=optimizer_config["learning_rate"],

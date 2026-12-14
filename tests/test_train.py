@@ -1,4 +1,3 @@
-
 """Unit tests for the segmentation training command-line interface."""
 
 import argparse
@@ -491,7 +490,7 @@ class TestMain(unittest.TestCase):
         self.temp_dir.cleanup()
         restore_rng_state(self.rng_state)
 
-    def run_main(self, extra_args=None):
+    def run_main(self, extra_args=None, model_side_effect=None):
         """Run the CLI with mocked data, model and training engine."""
         self.config_path.write_text(yaml.safe_dump(self.config), encoding="utf-8")
 
@@ -503,7 +502,7 @@ class TestMain(unittest.TestCase):
         with (
             patch("sys.argv", arguments),
             patch("scripts.train.create_dataloaders", return_value=self.loaders) as loaders_mock,
-            patch("scripts.train.UNet", return_value=self.model) as model_mock,
+            patch("scripts.train.build_model", return_value=self.model, side_effect=model_side_effect) as model_mock,
             patch("scripts.train.fit", return_value=self.history) as fit_mock,
             redirect_stdout(io.StringIO()),
         ):
@@ -525,12 +524,12 @@ class TestMain(unittest.TestCase):
         )
 
     def test_model_configuration(self):
+        """Verify that the model configuration is passed to the factory."""
         _, model_mock, _ = self.run_main()
 
         model_mock.assert_called_once_with(
-            in_channels=3,
-            out_channels=1,
-            base_channels=8,
+            self.config["model"],
+            initialize_pretrained=True,
         )
 
     def test_loss_configuration(self):
@@ -602,10 +601,11 @@ class TestMain(unittest.TestCase):
         pd.testing.assert_frame_equal(actual, expected)
 
     def test_unsupported_model(self):
+        """Verify that unsupported architecture errors are propagated."""
         self.config["model"]["name"] = "invalid"
 
         with self.assertRaisesRegex(ValueError, "Unsupported model"):
-            self.run_main()
+            self.run_main(model_side_effect=ValueError("Unsupported model architecture: invalid"))
 
     def test_unsupported_loss(self):
         self.config["loss"]["name"] = "invalid"
@@ -635,6 +635,7 @@ class TestMain(unittest.TestCase):
                     path.unlink()
 
     def test_valid_resume(self):
+        """Verify training resumes without pretrained weight initialization."""
         self.checkpoint_dir.mkdir()
 
         last_path = self.checkpoint_dir / "last.pt"
@@ -645,7 +646,9 @@ class TestMain(unittest.TestCase):
         checkpoint = {"config": copy.deepcopy(self.config)}
 
         with patch("scripts.train.load_checkpoint", return_value=checkpoint):
-            _, _, fit_mock = self.run_main(["--resume", str(last_path), "--epochs", "4"])
+            _, model_mock, fit_mock = self.run_main(["--resume", str(last_path), "--epochs", "4"])
+
+        model_mock.assert_called_once_with(self.config["model"], initialize_pretrained=False)
 
         arguments = fit_mock.call_args.kwargs
 
@@ -695,6 +698,47 @@ class TestMain(unittest.TestCase):
         with patch("scripts.train.load_checkpoint", return_value=checkpoint):
             with self.assertRaisesRegex(ValueError, "model"):
                 self.run_main(["--resume", str(last_path)])
+
+    def test_deeplabv3plus_model_configuration(self):
+        """Verify that DeepLabV3+ configuration is passed to the factory."""
+        self.config["model"] = {
+            "name": "deeplabv3plus",
+            "in_channels": 3,
+            "out_channels": 1,
+            "output_stride": 16,
+            "pretrained": False,
+        }
+
+        _, model_mock, _ = self.run_main()
+
+        model_mock.assert_called_once_with(
+            self.config["model"],
+            initialize_pretrained=True,
+        )
+
+    def test_pretrained_model_configuration(self):
+        """Verify that pretrained initialization is enabled for fresh training."""
+        self.config["model"] = {
+            "name": "deeplabv3plus",
+            "in_channels": 3,
+            "out_channels": 1,
+            "output_stride": 16,
+            "pretrained": True,
+        }
+
+        _, model_mock, _ = self.run_main()
+
+        model_mock.assert_called_once_with(
+            self.config["model"],
+            initialize_pretrained=True,
+        )
+
+    def test_model_factory_runtime_error(self):
+        """Verify that unexpected model construction errors are propagated."""
+        with self.assertRaisesRegex(RuntimeError, "Model initialization failed"):
+            self.run_main(
+                model_side_effect=RuntimeError("Model initialization failed"),
+            )
 
 
 if __name__ == "__main__":
