@@ -2,7 +2,6 @@ import numpy as np
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 
@@ -156,3 +155,107 @@ def save_figure(figure: Figure, output_path: str | Path, dpi: int = 150) -> Path
     figure.savefig(output_path, dpi=dpi, bbox_inches="tight", facecolor="white")
 
     return output_path
+
+def create_prediction_figure(
+    image: np.ndarray, target: np.ndarray,
+    probability: np.ndarray, prediction: np.ndarray,
+    model_name: str = "U-Net", title: str = "") -> Figure:
+    """Create a six-panel qualitative segmentation figure.
+
+    Args:
+        image: RGB image with shape (H, W, 3).
+        target: Binary ground truth mask with shape (H, W).
+        probability: Probability map with shape (H, W).
+        prediction: Binary predicted mask with shape (H, W).
+        model_name: Name of the evaluated model.
+        title: Optional figure title.
+
+    Returns:
+        Matplotlib figure containing six visualization panels.
+
+    Raises:
+        ValueError: If input shapes or values are invalid.
+    """
+    if image.ndim != 3 or image.shape[2] != 3:
+        raise ValueError("Image must have shape (H, W, 3).")
+
+    expected_shape = image.shape[:2]
+
+    for name, array in [("target", target), ("probability", probability), ("prediction", prediction)]:
+        if array.shape != expected_shape:
+            raise ValueError(f"{name} must have shape {expected_shape}.")
+
+        if not np.isfinite(array).all():
+            raise ValueError(f"{name} contains non-finite values.")
+
+    if not np.isfinite(image).all():
+        raise ValueError("Image contains non-finite values.")
+
+    if not np.isin(target, [0, 1]).all():
+        raise ValueError("Target must be binary.")
+
+    if not np.isin(prediction, [0, 1]).all():
+        raise ValueError("Prediction must be binary.")
+
+    if probability.min() < 0.0 or probability.max() > 1.0:
+        raise ValueError("Probabilities must be between 0 and 1.")
+
+    if image.dtype == np.uint8:
+        display_image = image.astype(np.float32) / 255.0
+    else:
+        display_image = image.astype(np.float32)
+
+    if display_image.min() < 0.0 or display_image.max() > 1.0:
+        raise ValueError("Image values must be in [0, 1] or uint8.")
+
+    overlay = display_image.copy()
+    positive_pixels = prediction.astype(bool)
+    overlay_color = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+
+    overlay[positive_pixels] = 0.6 * overlay[positive_pixels] + 0.4 * overlay_color
+
+    error_map = create_error_map(prediction, target)
+
+    figure, axes = plt.subplots(2, 3, figsize=(14, 9))
+
+    axes[0, 0].imshow(display_image)
+    axes[0, 0].set_title("Original image")
+
+    axes[0, 1].imshow(target, cmap="gray", vmin=0, vmax=1)
+    axes[0, 1].set_title("Ground truth")
+
+    probability_plot = axes[0, 2].imshow(probability, cmap="viridis", vmin=0, vmax=1)
+    axes[0, 2].set_title("Probability map")
+
+    figure.colorbar(probability_plot, ax=axes[0, 2], fraction=0.046, pad=0.04)
+
+    axes[1, 0].imshow(prediction, cmap="gray", vmin=0, vmax=1)
+    axes[1, 0].set_title(f"{model_name} prediction")
+
+    axes[1, 1].imshow(overlay)
+    axes[1, 1].set_title("Prediction overlay")
+
+    axes[1, 2].imshow(error_map)
+    axes[1, 2].set_title("Segmentation error map")
+
+    for axis in axes.flat:
+        axis.axis("off")
+
+    figure.legend(
+        handles=create_error_map_legend(),
+        loc="lower center",
+        ncol=4,
+        frameon=False,
+        bbox_to_anchor=(0.5, 0.02)
+    )
+
+    if title:
+        figure.suptitle(title, fontsize=14, fontweight="bold")
+
+    figure.subplots_adjust(
+        left=0.03, right=0.97,
+        top=0.91, bottom=0.10,
+        wspace=0.15, hspace=0.18
+    )
+
+    return figure

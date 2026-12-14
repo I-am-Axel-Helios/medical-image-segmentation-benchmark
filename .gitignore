@@ -69,3 +69,6 @@ figures/smoke_tests/
 
 # Temporary training validation outputs
 results/unet_smoke/
+
+# Temporary smoke test figures
+figures/smoke/

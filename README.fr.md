@@ -180,7 +180,7 @@ Les manifests `data/splits/train.csv`, `val.csv` et `test.csv` définissent le d
 | Approche | Type | Statut |
 |---|---|---|
 | Baselines Otsu et K-means | Traitement d'images | Évaluées |
-| U-Net | CNN encodeur-décodeur | Entraînée et validée ; évaluation sur le test à venir |
+| U-Net | CNN encodeur-décodeur | Entraînée, évaluée et analysée sur la validation ; test à venir |
 | DeepLabV3+ | CNN à convolutions dilatées | Prévue |
 | SegFormer | Segmentation à base de Transformers | Prévue |
 
@@ -266,7 +266,8 @@ medical-image-segmentation-benchmark/
 │   ├── dataset/
 │   ├── baselines/
 │   │   └── val/  # 12 PNG
-│   └── unet_bce_dice/  # 5 PNG
+│   └── unet_bce_dice/  # 5 training PNG
+│       └── val/  # 16 PNG
 ├── results/
 │   ├── dataset_statistics.csv
 │   ├── dataset_issues.csv
@@ -280,7 +281,16 @@ medical-image-segmentation-benchmark/
 │   │   └── test_summary.csv
 │   └── unet_bce_dice/
 │       ├── config.yaml
-│       └── history.csv
+│       ├── history.csv
+│       ├── evaluation/
+│       │   └── val_per_image.csv
+│       └── analysis/
+│           └── val/
+│               ├── dice_statistics.csv
+│               ├── dice_distribution.csv
+│               ├── area_statistics.csv
+│               ├── pixel_statistics.csv
+│               └── stratum_statistics.csv
 ├── configs/
 │   └── unet.yaml
 ├── notebooks/
@@ -299,7 +309,11 @@ medical-image-segmentation-benchmark/
 │   ├── select_qualitative_examples.py
 │   ├── visualize_baselines.py
 │   ├── train.py
-│   └── plot_training_history.py
+│   ├── plot_training_history.py
+│   ├── evaluate_model.py
+│   ├── select_model_examples.py
+│   ├── visualize_model_predictions.py
+│   └── analyze_segmentation_errors.py
 ├── src/
 │   ├── datasets/
 │   │   ├── dataset.py
@@ -307,7 +321,8 @@ medical-image-segmentation-benchmark/
 │   │   └── dataloaders.py
 │   ├── evaluation/
 │   │   ├── evaluator.py
-│   │   └── metrics.py
+│   │   ├── metrics.py
+│   │   └── inference.py
 │   ├── models/
 │   │   ├── baseline.py
 │   │   └── unet.py
@@ -332,7 +347,10 @@ medical-image-segmentation-benchmark/
 │   ├── test_dataloaders.py
 │   ├── test_callbacks.py
 │   ├── test_train.py
-│   └── test_trainer.py
+│   ├── test_trainer.py
+│   ├── test_inference.py
+│   ├── test_evaluate_model.py
+│   └── test_analyze_segmentation_errors.py
 ├── .gitignore
 ├── requirements.txt
 ├── README.md
@@ -416,7 +434,7 @@ python -m unittest discover -s tests -p "test_unet.py" -v
 python -m unittest discover -s tests -v
 ```
 
-Ces commandes exécutent respectivement les 66 tests du U-Net et la suite globale actuelle (789 tests recensés). Aucun GPU ni téléchargement du dataset n’est nécessaire pour les tests spécifiques au U-Net.
+Ces commandes exécutent respectivement les 66 tests du U-Net et la suite globale actuelle (1 126 tests recensés). Aucun GPU ni téléchargement du dataset n’est nécessaire pour les tests spécifiques au U-Net.
 
 ### 8.9. Validation des fonctions de coût
 
@@ -440,6 +458,15 @@ python -m scripts.plot_training_history --history results/unet_bce_dice/history.
 python -m unittest discover -s tests -v
 ```
 
+### 8.11. Évaluation et analyse des erreurs du U-Net
+
+Les scripts `evaluate_model.py`, `select_model_examples.py` et `visualize_model_predictions.py` assurent l’évaluation, la sélection et la visualisation des prédictions. Utiliser `--help` pour consulter leurs arguments. Après génération du CSV par image, exécuter :
+
+```powershell
+python -m scripts.analyze_segmentation_errors --results results/unet_bce_dice/evaluation/val_per_image.csv --split data/splits/val.csv --output-dir results/unet_bce_dice/analysis/val
+python -m unittest discover -s tests
+```
+
 ## 9. Roadmap du projet
 
 - [x] 0. Fondamentaux de la segmentation
@@ -450,7 +477,7 @@ python -m unittest discover -s tests -v
 - [x] 5. Architecture U-Net
 - [x] 6. Fonctions de coût de segmentation
 - [x] 7. Entraînement de U-Net
-- [ ] 8. Évaluation qualitative
+- [x] 8. Évaluation qualitative et quantitative
 - [ ] 9. DeepLabV3+
 - [ ] 10. SegFormer
 - [ ] 11. Benchmark comparatif
@@ -611,6 +638,41 @@ Les fichiers `best.pt` et `last.pt` sont conservés hors Git. L'historique conti
 
 ![Durée des époques](figures/unet_bce_dice/epoch_duration.png)
 
+### 10.6. Évaluation qualitative et quantitative du U-Net
+
+Évaluation indépendante de la boucle d’entraînement sur les 150 images de validation, à 256 x 256 pixels et au seuil de 0,5. Les 150 identifiants sont uniques et les résultats ne contiennent aucune valeur manquante. Les métriques ci-dessous proviennent de cette évaluation, distincte des métriques AMP de l’époque 30.
+
+| Indicateur | Valeur |
+|---|---:|
+| Images évaluées | 150 |
+| Macro Dice | 74,8916 % |
+| Écart-type du Dice | 24,2275 % |
+| Dice médian | 83,7174 % |
+| Dice maximal | 97,3443 % |
+| Dice ≥ 0,90 | 46 (30,67 %) |
+| Dice ≥ 0,80 | 86 (57,33 %) |
+| Dice ≥ 0,70 | 106 (70,67 %) |
+| Dice < 0,50 | 21 (14 %) |
+| Dice nul | 3 (2 %) |
+| Micro Dice | 75,1833 % |
+| Images sous-segmentées | 89 (59,33 %) |
+| Images sur-segmentées | 61 (40,67 %) |
+| Erreur relative globale de surface | −23,7356 % |
+| Part des FN parmi les erreurs | 77,1308 % |
+
+#### Analyse par strate
+
+| Strate | Images | Macro Dice | Macro Precision | Macro Recall | Erreur globale de surface |
+|---|---:|---:|---:|---:|---:|
+| 0 | 38 | 68,04 % | 63,66 % | 81,79 % | +36,45 % |
+| 1 | 37 | 80,02 % | 78,39 % | 84,64 % | +8,43 % |
+| 2 | 38 | 81,79 % | 91,62 % | 77,77 % | −15,23 % |
+| 3 | 37 | 69,71 % | 95,66 % | 60,43 % | −42,37 % |
+
+Les strates sont définies par la proportion de pixels positifs, et non par une taille physique. Les strates intermédiaires obtiennent les meilleurs Dice moyens. Les trois prédictions vides concernent la strate 0 ; 35 des 37 images de la strate 3 sont sous-segmentées en surface. Les 522 367 FN dépassent les 154 881 FP (rapport 3,37). L’erreur relative moyenne par image (+0,21 %) masque des erreurs opposées : l’erreur absolue relative moyenne atteint 37,98 %. Ces observations sont descriptives et ne démontrent pas les causes des erreurs.
+
+Seize figures qualitatives sont disponibles dans `figures/unet_bce_dice/val/` et cinq rapports CSV dans `results/unet_bce_dice/analysis/val/`. Les exemples sélectionnés ne sont pas représentatifs à eux seuls. La suite locale recense 1 126 tests : 1 120 réussis, 6 ignorés, aucun échec ni erreur, en 32,627 s. Les tests ignorés ne constituent pas une validation. Aucune unité Colab consommée durant cette section.
+
 ## 11. Limites méthodologiques
 
 - Tous les masques du dataset actuel contiennent des pixels positifs.
@@ -623,6 +685,7 @@ Les fichiers `best.pt` et `last.pt` sont conservés hors Git. L'historique conti
 - Les baselines reposent sur les caractéristiques photométriques et ne modélisent pas explicitement la sémantique des lésions.
 - Les temps CPU dépendent du matériel et du protocole de mesure.
 - Les résultats U-Net reposent sur un seul entraînement ; la variabilité entre graines et les performances sur le test restent à mesurer.
+- Les analyses par strate sont descriptives ; les différences de résolution entre baselines et U-Net empêchent une comparaison finale harmonisée à ce stade.
 - Aucune validation externe n'a encore été réalisée.
 
 Le projet est destiné à des fins pédagogiques et de recherche expérimentale, et non à un déploiement clinique.
@@ -649,6 +712,6 @@ Version anglaise : [README.md](README.md)
 
 Projet en cours de développement.
 
-Étape actuelle : U-Net entraîné et validé sur Kvasir-SEG ; analyse de convergence terminée.
+Étape actuelle : entraînement, évaluation de validation et analyse des erreurs U-Net terminés (section 8).
 
-Prochaine étape : évaluation qualitative des prédictions U-Net et analyse des erreurs (section 8).
+Prochaine étape : implémentation et validation de DeepLabV3+ (section 9).

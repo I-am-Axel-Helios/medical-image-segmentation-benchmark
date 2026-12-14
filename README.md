@@ -180,7 +180,7 @@ The manifests `data/splits/train.csv`, `val.csv` and `test.csv` define the share
 | Approach | Type | Status |
 |---|---|---|
 | Otsu and K-means baselines | Image processing | Evaluated |
-| U-Net | CNN encoder-decoder | Trained and validated; test evaluation pending |
+| U-Net | CNN encoder-decoder | Trained, evaluated and analyzed on validation data; test pending |
 | DeepLabV3+ | CNN with atrous convolutions | Planned |
 | SegFormer | Transformer-based segmentation | Planned |
 
@@ -266,7 +266,8 @@ medical-image-segmentation-benchmark/
 │   ├── dataset/
 │   ├── baselines/
 │   │   └── val/  # 12 PNG
-│   └── unet_bce_dice/  # 5 PNG
+│   └── unet_bce_dice/  # 5 training PNG
+│       └── val/  # 16 PNG
 ├── results/
 │   ├── dataset_statistics.csv
 │   ├── dataset_issues.csv
@@ -280,7 +281,16 @@ medical-image-segmentation-benchmark/
 │   │   └── test_summary.csv
 │   └── unet_bce_dice/
 │       ├── config.yaml
-│       └── history.csv
+│       ├── history.csv
+│       ├── evaluation/
+│       │   └── val_per_image.csv
+│       └── analysis/
+│           └── val/
+│               ├── dice_statistics.csv
+│               ├── dice_distribution.csv
+│               ├── area_statistics.csv
+│               ├── pixel_statistics.csv
+│               └── stratum_statistics.csv
 ├── configs/
 │   └── unet.yaml
 ├── notebooks/
@@ -299,7 +309,11 @@ medical-image-segmentation-benchmark/
 │   ├── select_qualitative_examples.py
 │   ├── visualize_baselines.py
 │   ├── train.py
-│   └── plot_training_history.py
+│   ├── plot_training_history.py
+│   ├── evaluate_model.py
+│   ├── select_model_examples.py
+│   ├── visualize_model_predictions.py
+│   └── analyze_segmentation_errors.py
 ├── src/
 │   ├── datasets/
 │   │   ├── dataset.py
@@ -307,7 +321,8 @@ medical-image-segmentation-benchmark/
 │   │   └── dataloaders.py
 │   ├── evaluation/
 │   │   ├── evaluator.py
-│   │   └── metrics.py
+│   │   ├── metrics.py
+│   │   └── inference.py
 │   ├── models/
 │   │   ├── baseline.py
 │   │   └── unet.py
@@ -332,7 +347,10 @@ medical-image-segmentation-benchmark/
 │   ├── test_dataloaders.py
 │   ├── test_callbacks.py
 │   ├── test_train.py
-│   └── test_trainer.py
+│   ├── test_trainer.py
+│   ├── test_inference.py
+│   ├── test_evaluate_model.py
+│   └── test_analyze_segmentation_errors.py
 ├── .gitignore
 ├── requirements.txt
 ├── README.md
@@ -416,7 +434,7 @@ python -m unittest discover -s tests -p "test_unet.py" -v
 python -m unittest discover -s tests -v
 ```
 
-These commands run the 66 U-Net tests and the current full suite (789 discovered tests), respectively. U-Net-specific tests require neither a GPU nor a dataset download.
+These commands run the 66 U-Net tests and the current full suite (1,126 discovered tests), respectively. U-Net-specific tests require neither a GPU nor a dataset download.
 
 ### 8.9. Validate loss functions
 
@@ -440,6 +458,15 @@ python -m scripts.plot_training_history --history results/unet_bce_dice/history.
 python -m unittest discover -s tests -v
 ```
 
+### 8.11. U-Net evaluation and error analysis
+
+The `evaluate_model.py`, `select_model_examples.py` and `visualize_model_predictions.py` scripts evaluate, select and visualize predictions. Use `--help` to inspect their arguments. After generating the per-image CSV, run:
+
+```powershell
+python -m scripts.analyze_segmentation_errors --results results/unet_bce_dice/evaluation/val_per_image.csv --split data/splits/val.csv --output-dir results/unet_bce_dice/analysis/val
+python -m unittest discover -s tests
+```
+
 ## 9. Project Roadmap
 
 - [x] 0. Segmentation fundamentals
@@ -450,7 +477,7 @@ python -m unittest discover -s tests -v
 - [x] 5. U-Net architecture
 - [x] 6. Segmentation loss functions
 - [x] 7. U-Net training
-- [ ] 8. Qualitative evaluation
+- [x] 8. Qualitative and quantitative evaluation
 - [ ] 9. DeepLabV3+
 - [ ] 10. SegFormer
 - [ ] 11. Comparative benchmark
@@ -611,6 +638,41 @@ The `best.pt` and `last.pt` files are stored outside Git. Training history conta
 
 ![Epoch duration](figures/unet_bce_dice/epoch_duration.png)
 
+### 10.6. U-Net Qualitative and Quantitative Evaluation
+
+Evaluation outside the training loop on all 150 validation images at 256 x 256 pixels and threshold 0.5. All 150 identifiers are unique and results contain no missing values. The metrics below come from this evaluation, separately from epoch-30 AMP metrics.
+
+| Metric | Value |
+|---|---:|
+| Evaluated images | 150 |
+| Macro Dice | 74.8916% |
+| Dice standard deviation | 24.2275% |
+| Median Dice | 83.7174% |
+| Maximum Dice | 97.3443% |
+| Dice ≥ 0.90 | 46 (30.67%) |
+| Dice ≥ 0.80 | 86 (57.33%) |
+| Dice ≥ 0.70 | 106 (70.67%) |
+| Dice < 0.50 | 21 (14%) |
+| Zero Dice | 3 (2%) |
+| Micro Dice | 75.1833% |
+| Undersegmented images | 89 (59.33%) |
+| Oversegmented images | 61 (40.67%) |
+| Global relative area error | −23.7356% |
+| FN share of errors | 77.1308% |
+
+#### Size-stratified analysis
+
+| Stratum | Images | Macro Dice | Macro Precision | Macro Recall | Global area error |
+|---|---:|---:|---:|---:|---:|
+| 0 | 38 | 68.04% | 63.66% | 81.79% | +36.45% |
+| 1 | 37 | 80.02% | 78.39% | 84.64% | +8.43% |
+| 2 | 38 | 81.79% | 91.62% | 77.77% | −15.23% |
+| 3 | 37 | 69.71% | 95.66% | 60.43% | −42.37% |
+
+Strata are defined by foreground pixel proportion, not physical size. Intermediate strata achieve the highest mean Dice. All three empty predictions occur in stratum 0; 35 of 37 images in stratum 3 are undersegmented by area. The 522,367 FN exceed the 154,881 FP (ratio 3.37). Mean per-image relative area error (+0.21%) masks opposing errors: mean absolute relative area error reaches 37.98%. These observations are descriptive and do not establish the causes of errors.
+
+Sixteen qualitative figures are available in `figures/unet_bce_dice/val/` and five CSV reports in `results/unet_bce_dice/analysis/val/`. Selected examples alone are not representative. The local suite discovered 1,126 tests: 1,120 passed, 6 skipped, no failures or errors, in 32.627 s. Skipped tests do not constitute validation. No Colab compute units were consumed during this section.
+
 ## 11. Methodological Limitations
 
 - All masks in the current dataset contain foreground pixels.
@@ -623,6 +685,7 @@ The `best.pt` and `last.pt` files are stored outside Git. Training history conta
 - Classical baselines rely on photometric features and do not explicitly model lesion semantics.
 - CPU timings depend on hardware and measurement protocol.
 - U-Net results are based on a single training run; variability across seeds and test performance remain to be measured.
+- Stratum analyses are descriptive; resolution differences between baselines and U-Net prevent a harmonized final comparison at this stage.
 - External validation has not yet been performed.
 
 The project is intended for educational and experimental research purposes, not clinical deployment.
@@ -649,6 +712,6 @@ French version: [README.fr.md](README.fr.md)
 
 Work in progress.
 
-Current milestone: U-Net trained and validated on Kvasir-SEG; convergence analysis completed.
+Current milestone: U-Net training, validation evaluation and error analysis completed (Section 8).
 
-Next milestone: qualitative evaluation of U-Net predictions and error analysis (Section 8).
+Next milestone: DeepLabV3+ implementation and validation (Section 9).

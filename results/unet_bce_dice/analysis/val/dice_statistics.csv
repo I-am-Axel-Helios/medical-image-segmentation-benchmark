@@ -1,0 +1,2 @@
+num_images,mean_dice,std_dice,min_dice,max_dice,q1_dice,median_dice,q3_dice,iqr_dice,num_zero_dice,num_dice_below_020,num_dice_below_050,num_dice_at_least_070,num_dice_at_least_080,num_dice_at_least_090,zero_dice_rate,dice_below_050_rate,dice_at_least_090_rate
+150,0.7489156277812787,0.24227492254392322,0.0,0.9734431933821357,0.6663635441350051,0.8371743784227479,0.9196872353534884,0.2533236912184833,3,9,21,106,86,46,0.02,0.14,0.30666666666666664
