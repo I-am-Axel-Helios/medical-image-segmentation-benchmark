@@ -1,0 +1,42 @@
+
+experiment:
+  name: deeplabv3plus_bce_dice
+  seed: 42
+
+data:
+  image_size: [256, 256]
+  batch_size: 8
+  num_workers: 0
+  augment_train: true
+
+model:
+  name: deeplabv3plus
+  out_channels: 1
+  pretrained: false
+  output_stride: 16
+  aspp_channels: 256
+  low_level_projection_channels: 48
+  decoder_channels: 256
+
+loss:
+  name: bce_dice
+  alpha: 0.5
+  epsilon: 0.000001
+
+optimizer:
+  name: adamw
+  learning_rate: 0.001
+  weight_decay: 0.0001
+
+training:
+  epochs: 30
+  device: auto
+  amp: true
+  threshold: 0.5
+  early_stopping_patience: 7
+  min_delta: 0.0
+  monitor: macro_dice
+
+output:
+  checkpoint_dir: checkpoints/deeplabv3plus_bce_dice
+  results_dir: results/deeplabv3plus_bce_dice
