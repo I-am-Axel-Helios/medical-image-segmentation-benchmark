@@ -1,0 +1,36 @@
+experiment:
+  name: segformer_bce_dice
+  seed: 42
+data:
+  image_size:
+  - 256
+  - 256
+  batch_size: 8
+  num_workers: 0
+  augment_train: true
+model:
+  name: segformer
+  in_channels: 3
+  out_channels: 1
+  embed_dim: 256
+  encoder_dropout: 0.0
+  decoder_dropout: 0.1
+loss:
+  name: bce_dice
+  alpha: 0.5
+  epsilon: 1.0e-06
+optimizer:
+  name: adamw
+  learning_rate: 0.001
+  weight_decay: 0.0001
+training:
+  epochs: 30
+  device: cuda
+  amp: true
+  threshold: 0.5
+  early_stopping_patience: 7
+  min_delta: 0.0
+  monitor: macro_dice
+output:
+  checkpoint_dir: /content/drive/MyDrive/medical-image-segmentation-benchmark/checkpoints/segformer_bce_dice
+  results_dir: /content/drive/MyDrive/medical-image-segmentation-benchmark/results/segformer_bce_dice

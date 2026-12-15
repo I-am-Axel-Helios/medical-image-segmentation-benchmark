@@ -182,7 +182,7 @@ The manifests `data/splits/train.csv`, `val.csv` and `test.csv` define the share
 | Otsu and K-means baselines | Image processing | Evaluated |
 | U-Net | CNN encoder-decoder | Trained, evaluated and analyzed on validation data; test pending |
 | DeepLabV3+ | CNN with atrous convolutions | Trained, evaluated and analyzed on validation data; test pending |
-| SegFormer | Transformer-based segmentation | Planned |
+| SegFormer | Transformer-based segmentation | Trained, evaluated and analyzed on validation data; test pending |
 
 ### 5.2. Evaluation Metrics
 
@@ -200,7 +200,7 @@ Secondary metrics:
 - Pixel accuracy.
 - Balanced accuracy.
 
-Macro and micro aggregation are used for baselines, U-Net and DeepLabV3+.
+Macro and micro aggregation are used for baselines, U-Net, DeepLabV3+ and SegFormer.
 
 ### 5.3. Computational Evaluation
 
@@ -268,7 +268,9 @@ medical-image-segmentation-benchmark/
 │   │   └── val/  # 12 PNG
 │   ├── unet_bce_dice/  # 5 training PNG
 │   │   └── val/  # 16 PNG
-│   └── deeplabv3plus_bce_dice/
+│   ├── deeplabv3plus_bce_dice/
+│   │   └── val/  # 16 PNG
+│   └── segformer_bce_dice/
 │       └── val/  # 16 PNG
 ├── results/
 │   ├── dataset_statistics.csv
@@ -293,7 +295,16 @@ medical-image-segmentation-benchmark/
 │   │           ├── area_statistics.csv
 │   │           ├── pixel_statistics.csv
 │   │           └── stratum_statistics.csv
-│   └── deeplabv3plus_bce_dice/
+│   ├── deeplabv3plus_bce_dice/
+│   │   ├── config.yaml
+│   │   ├── history.csv
+│   │   ├── evaluation/
+│   │   │   ├── val_per_image.csv
+│   │   │   ├── val_summary.csv
+│   │   │   └── val_qualitative_selection.csv
+│   │   └── analysis/
+│   │       └── val/  # 5 CSV reports
+│   └── segformer_bce_dice/
 │       ├── config.yaml
 │       ├── history.csv
 │       ├── evaluation/
@@ -304,12 +315,14 @@ medical-image-segmentation-benchmark/
 │           └── val/  # 5 CSV reports
 ├── configs/
 │   ├── unet.yaml
-│   └── deeplabv3plus.yaml
+│   ├── deeplabv3plus.yaml
+│   └── segformer.yaml
 ├── notebooks/
 │   └── colab_launcher.ipynb
 ├── checkpoints/
 │   ├── unet_bce_dice/  # best.pt, last.pt (local / Drive)
-│   └── deeplabv3plus_bce_dice/  # checkpoints (outside Git)
+│   ├── deeplabv3plus_bce_dice/  # checkpoints (outside Git)
+│   └── segformer_bce_dice/  # checkpoints (outside Git)
 ├── scripts/
 │   ├── download_dataset.py
 │   ├── explore_dataset.py
@@ -340,6 +353,7 @@ medical-image-segmentation-benchmark/
 │   │   ├── baseline.py
 │   │   ├── unet.py
 │   │   ├── deeplabv3plus.py
+│   │   ├── segformer.py
 │   │   └── factory.py
 │   ├── training/
 │   │   ├── losses.py
@@ -365,6 +379,7 @@ medical-image-segmentation-benchmark/
 │   ├── test_trainer.py
 │   ├── test_inference.py
 │   ├── test_deeplabv3plus.py
+│   ├── test_segformer.py
 │   ├── test_factory.py
 │   └── test_analyze_segmentation_errors.py
 ├── .gitignore
@@ -450,7 +465,7 @@ python -m unittest discover -s tests -p "test_unet.py" -v
 python -m unittest discover -s tests -v
 ```
 
-These commands run the 66 U-Net tests and the current full suite (1,354 discovered tests), respectively. U-Net-specific tests require neither a GPU nor a dataset download.
+These commands run the 66 U-Net tests and the full suite (1,354 tests discovered at the DeepLabV3+ configuration milestone), respectively. U-Net-specific tests require neither a GPU nor a dataset download.
 
 ### 8.9. Validate loss functions
 
@@ -493,6 +508,16 @@ python -m unittest discover -s tests -p "test_factory.py" -v
 python -m scripts.analyze_segmentation_errors --results results/deeplabv3plus_bce_dice/evaluation/val_per_image.csv --split data/splits/val.csv --output-dir results/deeplabv3plus_bce_dice/analysis/val
 ```
 
+### 8.13. SegFormer Training and Evaluation
+
+Reuse the Colab launcher with `configs/segformer.yaml` and the `segformer_bce_dice` experiment. Keep checkpoints on Drive, separate from other experiments. Use the shared evaluation and visualization scripts.
+
+```powershell
+python -m unittest discover -s tests -p "test_segformer.py" -v
+python -m unittest discover -s tests -p "test_factory.py" -v
+python -m scripts.analyze_segmentation_errors --results results/segformer_bce_dice/evaluation/val_per_image.csv --split data/splits/val.csv --output-dir results/segformer_bce_dice/analysis/val
+```
+
 ## 9. Project Roadmap
 
 - [x] 0. Segmentation fundamentals
@@ -505,7 +530,7 @@ python -m scripts.analyze_segmentation_errors --results results/deeplabv3plus_bc
 - [x] 7. U-Net training
 - [x] 8. Qualitative and quantitative evaluation
 - [x] 9. DeepLabV3+
-- [ ] 10. SegFormer
+- [x] 10. SegFormer
 - [ ] 11. Comparative benchmark
 - [ ] 12. Robustness evaluation
 - [ ] 13. Additional experiments
@@ -740,6 +765,44 @@ The improvement is particularly pronounced in stratum 3 (+13.68 percentage point
 
 Sixteen qualitative figures are available in `figures/deeplabv3plus_bce_dice/val/` and five statistical reports in `results/deeplabv3plus_bce_dice/analysis/val/`. Final test benchmarking and robustness experiments remain pending.
 
+### 10.9. SegFormer Architecture and Training
+
+`src/models/segformer.py` implements SegFormer-B0 with a hierarchical Mix Transformer encoder, overlapping patch embeddings, spatial-reduction attention, MixFFN and a multiscale MLP decoder. Binary logits are interpolated to input resolution. The configuration has 3,714,401 parameters.
+
+Training on a Tesla T4 uses 700 training and 150 validation images, 256 x 256 resolution, batch size 8, seed 42, AdamW (learning rate 0.001, weight decay 0.0001), BCE + Dice (alpha 0.5, epsilon 1e-6), AMP, training augmentation, encoder dropout 0 and decoder dropout 0.1, projection dimension 256, patience 7 and threshold 0.5. All 30 epochs were completed; epoch 29 was best (75.9989% validation Macro Dice in training history). Training loss decreases from 0.547038 to 0.257230; validation loss from 0.729962 to 0.299757, with a minimum of 0.247269 at epoch 29. Recorded training and validation time totals 284.92 s; session duration is 5.10 min. The best.pt and last.pt checkpoints remain outside Git.
+
+### 10.10. SegFormer Evaluation and Error Analysis
+
+Re-evaluation of best.pt on 150 validation images at 256 x 256 and threshold 0.5.
+
+| Metric | SegFormer |
+|---|---:|
+| Macro Accuracy | 92.5279% |
+| Macro Precision | 82.4003% |
+| Macro Recall | 78.0932% |
+| Macro Specificity | 97.6195% |
+| Macro Balanced Accuracy | 87.8564% |
+| Macro Dice | 75.9992% |
+| Micro Dice | 73.4831% |
+| Macro IoU | 64.8791% |
+| Micro IoU | 58.0817% |
+| Dice std | 19.5690% |
+| Mean inference latency | 9.269 ms |
+| Median inference latency | 9.122 ms |
+
+Median Dice is 82.82%, with 17 images below 0.5, 104 at or above 0.7 and 52 at or above 0.9. No zero Dice or empty predictions. The 84 undersegmented and 66 oversegmented images yield a global area error of −21.08%, despite a mean per-image relative area error of +8.06%. Of 734,537 incorrect pixels, 530,477 are false negatives (72.22%) and 204,060 are false positives.
+
+| Stratum | Images | Macro Dice | Macro Precision | Macro Recall | Global area error |
+|---|---:|---:|---:|---:|---:|
+| 0 | 38 | 74.70% | 66.32% | 92.61% | +56.00% |
+| 1 | 37 | 81.65% | 80.96% | 85.56% | +15.45% |
+| 2 | 38 | 77.42% | 86.96% | 73.67% | -11.89% |
+| 3 | 37 | 70.23% | 95.67% | 60.25% | -42.99% |
+
+Small lesions tend to be overestimated and large lesions underestimated. The 16 selected figures illustrate boundary errors, missed regions and false positives on surrounding tissue; they are not a representative sample. SegFormer exceeds U-Net by 1.11 percentage points in validation Macro Dice but trails DeepLabV3+ by 5.02 points. These single-run results do not establish statistical superiority or external generalization. GPU latencies are not directly comparable with baseline CPU timings.
+
+Results are available in `results/segformer_bce_dice/` (configuration, history, three evaluation CSVs and five analysis reports), with 16 figures in `figures/segformer_bce_dice/val/`. Harmonized test benchmarking and robustness evaluation remain pending.
+
 ## 11. Methodological Limitations
 
 - All masks in the current dataset contain foreground pixels.
@@ -751,7 +814,7 @@ Sixteen qualitative figures are available in `figures/deeplabv3plus_bce_dice/val
 - Acquisition-specific visual artifacts may introduce shortcut learning.
 - Classical baselines rely on photometric features and do not explicitly model lesion semantics.
 - CPU timings depend on hardware and measurement protocol.
-- U-Net and DeepLabV3+ results each rely on a single training run; variability across seeds and test performance remain to be measured.
+- U-Net, DeepLabV3+ and SegFormer results each rely on a single training run; variability across seeds and test performance remain to be measured.
 - Stratum analyses are descriptive; resolution differences between baselines and neural models prevent a harmonized final comparison at this stage.
 - External validation has not yet been performed.
 
@@ -779,6 +842,6 @@ French version: [README.fr.md](README.fr.md)
 
 Work in progress.
 
-Current milestone: DeepLabV3+ training, validation evaluation and error analysis completed (Section 9).
+Current milestone: SegFormer training, validation evaluation and error analysis completed (Section 10).
 
-Next milestone: SegFormer implementation and evaluation (Section 10).
+Next milestone: comparative benchmark (Section 11).
