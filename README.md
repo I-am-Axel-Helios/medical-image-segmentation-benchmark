@@ -181,7 +181,7 @@ The manifests `data/splits/train.csv`, `val.csv` and `test.csv` define the share
 |---|---|---|
 | Otsu and K-means baselines | Image processing | Evaluated |
 | U-Net | CNN encoder-decoder | Trained, evaluated and analyzed on validation data; test pending |
-| DeepLabV3+ | CNN with atrous convolutions | Planned |
+| DeepLabV3+ | CNN with atrous convolutions | Trained, evaluated and analyzed on validation data; test pending |
 | SegFormer | Transformer-based segmentation | Planned |
 
 ### 5.2. Evaluation Metrics
@@ -200,7 +200,7 @@ Secondary metrics:
 - Pixel accuracy.
 - Balanced accuracy.
 
-Macro and micro aggregation are used for baselines and U-Net.
+Macro and micro aggregation are used for baselines, U-Net and DeepLabV3+.
 
 ### 5.3. Computational Evaluation
 
@@ -248,7 +248,7 @@ Local CPU execution is prioritized for:
 
 Google Colab GPU resources will primarily be used for computationally intensive model training and evaluation.
 
-The target resolution is 256 x 256 pixels, validated through a CPU forward pass with the reference U-Net. Lightweight tests primarily use synthetic tensors with reduced spatial resolution and model width.
+The target resolution is 256 x 256 pixels, validated on CPU with U-Net and DeepLabV3+. Lightweight tests primarily use synthetic tensors with reduced spatial resolution and model width.
 
 The PyTorch pipeline uses RGB images normalized to [0, 1], binary masks resized using nearest-neighbor interpolation, and synchronized geometric augmentations. Augmentations are restricted to training. The Colab launcher restores the dataset from Google Drive, validates splits, and persists checkpoints and results on Drive.
 
@@ -266,7 +266,9 @@ medical-image-segmentation-benchmark/
 │   ├── dataset/
 │   ├── baselines/
 │   │   └── val/  # 12 PNG
-│   └── unet_bce_dice/  # 5 training PNG
+│   ├── unet_bce_dice/  # 5 training PNG
+│   │   └── val/  # 16 PNG
+│   └── deeplabv3plus_bce_dice/
 │       └── val/  # 16 PNG
 ├── results/
 │   ├── dataset_statistics.csv
@@ -279,24 +281,35 @@ medical-image-segmentation-benchmark/
 │   │   ├── val_qualitative_selection.csv
 │   │   ├── test_per_image.csv
 │   │   └── test_summary.csv
-│   └── unet_bce_dice/
+│   ├── unet_bce_dice/
+│   │   ├── config.yaml
+│   │   ├── history.csv
+│   │   ├── evaluation/
+│   │   │   └── val_per_image.csv
+│   │   └── analysis/
+│   │       └── val/
+│   │           ├── dice_statistics.csv
+│   │           ├── dice_distribution.csv
+│   │           ├── area_statistics.csv
+│   │           ├── pixel_statistics.csv
+│   │           └── stratum_statistics.csv
+│   └── deeplabv3plus_bce_dice/
 │       ├── config.yaml
 │       ├── history.csv
 │       ├── evaluation/
-│       │   └── val_per_image.csv
+│       │   ├── val_per_image.csv
+│       │   ├── val_summary.csv
+│       │   └── val_qualitative_selection.csv
 │       └── analysis/
-│           └── val/
-│               ├── dice_statistics.csv
-│               ├── dice_distribution.csv
-│               ├── area_statistics.csv
-│               ├── pixel_statistics.csv
-│               └── stratum_statistics.csv
+│           └── val/  # 5 CSV reports
 ├── configs/
-│   └── unet.yaml
+│   ├── unet.yaml
+│   └── deeplabv3plus.yaml
 ├── notebooks/
 │   └── colab_launcher.ipynb
 ├── checkpoints/
-│   └── unet_bce_dice/  # best.pt, last.pt (local / Drive)
+│   ├── unet_bce_dice/  # best.pt, last.pt (local / Drive)
+│   └── deeplabv3plus_bce_dice/  # checkpoints (outside Git)
 ├── scripts/
 │   ├── download_dataset.py
 │   ├── explore_dataset.py
@@ -325,7 +338,9 @@ medical-image-segmentation-benchmark/
 │   │   └── inference.py
 │   ├── models/
 │   │   ├── baseline.py
-│   │   └── unet.py
+│   │   ├── unet.py
+│   │   ├── deeplabv3plus.py
+│   │   └── factory.py
 │   ├── training/
 │   │   ├── losses.py
 │   │   ├── trainer.py
@@ -349,7 +364,8 @@ medical-image-segmentation-benchmark/
 │   ├── test_train.py
 │   ├── test_trainer.py
 │   ├── test_inference.py
-│   ├── test_evaluate_model.py
+│   ├── test_deeplabv3plus.py
+│   ├── test_factory.py
 │   └── test_analyze_segmentation_errors.py
 ├── .gitignore
 ├── requirements.txt
@@ -434,7 +450,7 @@ python -m unittest discover -s tests -p "test_unet.py" -v
 python -m unittest discover -s tests -v
 ```
 
-These commands run the 66 U-Net tests and the current full suite (1,126 discovered tests), respectively. U-Net-specific tests require neither a GPU nor a dataset download.
+These commands run the 66 U-Net tests and the current full suite (1,354 discovered tests), respectively. U-Net-specific tests require neither a GPU nor a dataset download.
 
 ### 8.9. Validate loss functions
 
@@ -467,6 +483,16 @@ python -m scripts.analyze_segmentation_errors --results results/unet_bce_dice/ev
 python -m unittest discover -s tests
 ```
 
+### 8.12. DeepLabV3+ Training and Evaluation
+
+Reuse the Colab launcher with `configs/deeplabv3plus.yaml` and the `deeplabv3plus_bce_dice` experiment. Keep checkpoints separate from U-Net. The model factory selects the architecture from the configuration. Both models share evaluation and visualization scripts; inspect their arguments using `--help`.
+
+```powershell
+python -m unittest discover -s tests -p "test_deeplabv3plus.py" -v
+python -m unittest discover -s tests -p "test_factory.py" -v
+python -m scripts.analyze_segmentation_errors --results results/deeplabv3plus_bce_dice/evaluation/val_per_image.csv --split data/splits/val.csv --output-dir results/deeplabv3plus_bce_dice/analysis/val
+```
+
 ## 9. Project Roadmap
 
 - [x] 0. Segmentation fundamentals
@@ -478,7 +504,7 @@ python -m unittest discover -s tests
 - [x] 6. Segmentation loss functions
 - [x] 7. U-Net training
 - [x] 8. Qualitative and quantitative evaluation
-- [ ] 9. DeepLabV3+
+- [x] 9. DeepLabV3+
 - [ ] 10. SegFormer
 - [ ] 11. Comparative benchmark
 - [ ] 12. Robustness evaluation
@@ -673,6 +699,47 @@ Strata are defined by foreground pixel proportion, not physical size. Intermedia
 
 Sixteen qualitative figures are available in `figures/unet_bce_dice/val/` and five CSV reports in `results/unet_bce_dice/analysis/val/`. Selected examples alone are not representative. The local suite discovered 1,126 tests: 1,120 passed, 6 skipped, no failures or errors, in 32.627 s. Skipped tests do not constitute validation. No Colab compute units were consumed during this section.
 
+### 10.7. DeepLabV3+ Architecture and Technical Validation
+
+`src/models/deeplabv3plus.py` implements DeepLabV3+ with a ResNet-50 backbone, five-branch ASPP (1 x 1 convolution, atrous convolutions with rates 6, 12 and 18, and global pooling), and a decoder combining low- and high-level features. The model returns logits at input resolution. `src/models/factory.py` provides shared model construction for training and inference.
+
+The reference configuration uses 40,347,041 parameters, output stride 16, 256 ASPP channels, 48 low-level projection channels and 256 decoder channels. Training uses no pretrained weights and the BCE + Dice pipeline on a T4 GPU. Technical validation includes 199 architecture tests and 26 factory tests. Before training, the local suite discovered 1,354 tests: 1,348 passed, 6 skipped, no failures.
+
+### 10.8. DeepLabV3+ Evaluation and Preliminary Comparison
+
+Evaluation on the same 150 validation images as U-Net, at 256 x 256 pixels. Training configuration and history are available in `results/deeplabv3plus_bce_dice/`.
+
+| Metric | U-Net | DeepLabV3+ |
+|---|---:|---:|
+| Macro Dice | 74.8916% | 81.0161% |
+| Dice standard deviation | 24.23% | 19.81% |
+| Median Dice | 83.72% | 88.94% |
+| Maximum Dice | 97.34% | 98.42% |
+| Dice ≥ 0.90 | 46 | 73 |
+| Dice < 0.50 | 21 | 13 |
+| Zero Dice | 3 | 0 |
+| Undersegmented images by area | 89 | 47 |
+| Oversegmented images by area | 61 | 103 |
+| False positive pixels | 154,881 | 303,367 |
+| False negative pixels | 522,367 | 281,032 |
+| Global relative area error | −23.74% | +1.44% |
+| Mean absolute relative area error | 37.98% | 48.82% |
+
+DeepLabV3+ improves Macro Dice by 6.12 percentage points and reduces score dispersion. False negatives decrease, but false positives increase. Global predicted area is close to annotated area, without guaranteeing better per-image area estimates: opposing errors can cancel out.
+
+#### Size-stratified analysis
+
+| Stratum | Images | U-Net Macro Dice | DeepLabV3+ Macro Dice | DeepLabV3+ Precision | DeepLabV3+ Recall | DeepLabV3+ Global area error |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 | 38 | 68.04% | 72.55% | 64.86% | 94.27% | +102.70% |
+| 1 | 37 | 80.02% | 80.80% | 77.77% | 88.78% | +29.42% |
+| 2 | 38 | 81.79% | 87.38% | 86.78% | 91.08% | +8.42% |
+| 3 | 37 | 69.71% | 83.39% | 92.03% | 78.39% | −19.97% |
+
+The improvement is particularly pronounced in stratum 3 (+13.68 percentage points). Stratum 0 remains challenging: 36 of 38 images are oversegmented by area. These results describe the trained models and do not isolate the causal effect of ASPP or the backbone.
+
+Sixteen qualitative figures are available in `figures/deeplabv3plus_bce_dice/val/` and five statistical reports in `results/deeplabv3plus_bce_dice/analysis/val/`. Final test benchmarking and robustness experiments remain pending.
+
 ## 11. Methodological Limitations
 
 - All masks in the current dataset contain foreground pixels.
@@ -684,8 +751,8 @@ Sixteen qualitative figures are available in `figures/unet_bce_dice/val/` and fi
 - Acquisition-specific visual artifacts may introduce shortcut learning.
 - Classical baselines rely on photometric features and do not explicitly model lesion semantics.
 - CPU timings depend on hardware and measurement protocol.
-- U-Net results are based on a single training run; variability across seeds and test performance remain to be measured.
-- Stratum analyses are descriptive; resolution differences between baselines and U-Net prevent a harmonized final comparison at this stage.
+- U-Net and DeepLabV3+ results each rely on a single training run; variability across seeds and test performance remain to be measured.
+- Stratum analyses are descriptive; resolution differences between baselines and neural models prevent a harmonized final comparison at this stage.
 - External validation has not yet been performed.
 
 The project is intended for educational and experimental research purposes, not clinical deployment.
@@ -712,6 +779,6 @@ French version: [README.fr.md](README.fr.md)
 
 Work in progress.
 
-Current milestone: U-Net training, validation evaluation and error analysis completed (Section 8).
+Current milestone: DeepLabV3+ training, validation evaluation and error analysis completed (Section 9).
 
-Next milestone: DeepLabV3+ implementation and validation (Section 9).
+Next milestone: SegFormer implementation and evaluation (Section 10).

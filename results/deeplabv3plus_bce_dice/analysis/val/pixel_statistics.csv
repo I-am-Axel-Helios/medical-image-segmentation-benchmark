@@ -1,0 +1,2 @@
+tp,tn,fp,fn,total_pixels,total_correct_pixels,total_errors,pixel_error_rate,false_positive_share,false_negative_share,fn_fp_ratio
+1267214,7978787,303367,281032,9830400,9246001,584399,0.05944814046223958,0.519109375614948,0.480890624385052,0.9263763032894151
