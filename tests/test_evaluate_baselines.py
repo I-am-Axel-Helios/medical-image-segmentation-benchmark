@@ -253,9 +253,9 @@ class TestEvaluateBaselineConfiguration(unittest.TestCase):
             "positive_ratio": [0.25, 0.50],
         })
 
-    def evaluate(self, configuration="all_background", predictor=predict_all_background) -> pd.DataFrame:
+    def evaluate(self, configuration="all_background", predictor=predict_all_background, image_size=None) -> pd.DataFrame:
         """Evaluate a predictor on the synthetic dataset."""
-        return evaluate_baseline_configuration(configuration, predictor, self.dataframe, self.project_root)
+        return evaluate_baseline_configuration(configuration, predictor, self.dataframe, self.project_root, image_size=image_size)
 
     def test_output_shape(self):
         """Verify that the output contains one row per image and 20 columns."""
@@ -382,6 +382,61 @@ class TestEvaluateBaselineConfiguration(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Cannot evaluate an empty dataset split"):
             evaluate_baseline_configuration("all_background", predict_all_background, empty_dataframe, self.project_root)
 
+    def test_resized_image_pixel_counts(self):
+        """Verify pixel counts after resizing to a square resolution."""
+        results = self.evaluate(image_size=(8, 8))
+
+        self.assertEqual(results["image_pixels"].tolist(), [64, 64])
+
+    def test_rectangular_image_pixel_counts(self):
+        """Verify pixel counts after resizing to a rectangular resolution."""
+        results = self.evaluate(image_size=(8, 12))
+
+        self.assertEqual(results["image_pixels"].tolist(), [96, 96])
+
+    def test_resized_predictor_input_shape(self):
+        """Verify that the predictor receives resized RGB images."""
+        predictor = Mock(side_effect=predict_all_background)
+
+        self.evaluate("mock_background", predictor, image_size=(8, 12))
+
+        self.assertEqual(predictor.call_count, len(self.dataframe))
+
+        for call in predictor.call_args_list:
+            image = call.args[0]
+
+            self.assertEqual(image.shape, (8, 12, 3))
+            self.assertEqual(image.dtype, np.uint8)
+
+    def test_resized_confusion_counts(self):
+        """Verify that confusion counts match the resized image area."""
+        results = self.evaluate(image_size=(8, 12))
+
+        total_pixels = results[["tp", "tn", "fp", "fn"]].sum(axis=1)
+
+        np.testing.assert_array_equal(total_pixels.to_numpy(), np.array([96, 96]))
+
+    def test_resized_all_background_metrics(self):
+        """Verify exact all-background metrics after integer upscaling."""
+        results = self.evaluate(image_size=(8, 8))
+
+        self.assertEqual(results["tp"].tolist(), [0, 0])
+        self.assertEqual(results["fp"].tolist(), [0, 0])
+        self.assertEqual(results["tn"].tolist(), [48, 32])
+        self.assertEqual(results["fn"].tolist(), [16, 32])
+
+        np.testing.assert_allclose(results["accuracy"].to_numpy(), [0.75, 0.50])
+        np.testing.assert_allclose(results["dice"].to_numpy(), [0.0, 0.0])
+
+    def test_original_resolution_preserved(self):
+        """Verify that omitting the target size preserves native resolution."""
+        default_results = self.evaluate()
+        explicit_results = self.evaluate(image_size=None)
+
+        columns = [column for column in default_results.columns if column != "inference_time_ms"]
+
+        pd.testing.assert_frame_equal(default_results[columns], explicit_results[columns])
+
 class TestEvaluateBaselineConfigurations(unittest.TestCase):
     """Test the orchestration of multiple baseline configurations."""
 
@@ -434,16 +489,16 @@ class TestEvaluateBaselineConfigurations(unittest.TestCase):
 
         return results[self.expected_columns]
 
-    def mock_evaluation(self, configuration, predictor, dataframe) -> pd.DataFrame:
+    def mock_evaluation(self, configuration, predictor, dataframe, image_size=None) -> pd.DataFrame:
         """Return predefined results for the requested configuration."""
         return self.configuration_results[configuration].copy()
 
-    def evaluate(self, registry=None) -> pd.DataFrame:
+    def evaluate(self, registry=None, image_size=None) -> pd.DataFrame:
         """Evaluate configurations using simulated individual results."""
         selected_registry = self.registry if registry is None else registry
 
         with patch("scripts.evaluate_baselines.evaluate_baseline_configuration", side_effect=self.mock_evaluation):
-            return evaluate_baseline_configurations(selected_registry, self.split_dataframe)
+            return evaluate_baseline_configurations(selected_registry, self.split_dataframe, image_size=image_size)
 
     def test_output_shape(self):
         """Verify that the output contains one row per configuration-image pair."""
@@ -532,6 +587,7 @@ class TestEvaluateBaselineConfigurations(unittest.TestCase):
                 self.assertEqual(arguments[0], configuration)
                 self.assertIs(arguments[1], predictor)
                 self.assertIs(arguments[2], self.split_dataframe)
+                self.assertIsNone(actual_call.kwargs["image_size"])
 
     def test_empty_registry(self):
         """Verify that an empty baseline registry is rejected."""
@@ -893,6 +949,7 @@ class TestParseArguments(unittest.TestCase):
         self.assertEqual(arguments.output_dir, Path("results/baselines"))
         self.assertIsNone(arguments.limit)
         self.assertEqual(arguments.seed, 42)
+        self.assertIsNone(arguments.image_size)
 
     def test_custom_arguments(self):
         """Verify that multiple custom arguments are parsed correctly."""
@@ -997,7 +1054,7 @@ class TestParseArguments(unittest.TestCase):
 
         help_text = help_output.getvalue()
 
-        for argument in ["--split", "--configurations", "--output-dir", "--limit", "--seed"]:
+        for argument in ["--split", "--configurations", "--output-dir", "--limit", "--seed", "--image-size"]:
             with self.subTest(argument=argument):
                 self.assertIn(argument, help_text)
 
@@ -1132,6 +1189,7 @@ class TestMain(unittest.TestCase):
             output_dir=Path("results/baselines"),
             limit=None,
             seed=42,
+            image_size=None,
         )
 
         self.registry = {
@@ -1377,6 +1435,7 @@ class TestMain(unittest.TestCase):
             "Number of configurations: 2",
             "Total predictions: 6",
             "Random seed: 42",
+            "Image resolution: original",
             "Benchmark summary:",
             "Results successfully saved:",
             str(self.results_path),

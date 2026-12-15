@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 import torch
 
+from src.utils.image_processing import resize_image_and_mask
 
 class SegmentationTransform:
     """Prepare RGB images and binary masks for segmentation models."""
@@ -72,13 +73,8 @@ class SegmentationTransform:
             raise TypeError("image and mask must have dtype uint8")
 
     def _resize(self, image: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Resize an image and its mask using appropriate interpolation."""
-        height, width = self.image_size
-
-        image = cv2.resize(image, (width, height), interpolation=cv2.INTER_LINEAR)
-        mask = cv2.resize(mask, (width, height), interpolation=cv2.INTER_NEAREST)
-
-        return image, mask
+        """Resize an image and its mask using shared preprocessing utilities."""
+        return resize_image_and_mask(image, mask, self.image_size)
 
     def _augment_geometry(self, image: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Apply synchronized random flips to the image and mask."""

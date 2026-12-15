@@ -8,6 +8,7 @@ import argparse
 
 from src.models.baseline import predict_all_background, predict_all_foreground, predict_otsu, predict_kmeans
 from src.evaluation.evaluator import load_image_and_mask, evaluate_prediction, aggregate_segmentation_metrics
+from src.utils.image_processing import resize_image_and_mask
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -101,7 +102,7 @@ def load_split_dataframe(split: str, splits_dir: Path = SPLITS_DIR) -> pd.DataFr
 
     return dataframe
 
-def evaluate_baseline_configuration(configuration: str, predictor: Callable[[np.ndarray], np.ndarray], dataframe: pd.DataFrame, project_root: Path = PROJECT_ROOT) -> pd.DataFrame:
+def evaluate_baseline_configuration(configuration: str, predictor: Callable[[np.ndarray], np.ndarray], dataframe: pd.DataFrame, project_root: Path = PROJECT_ROOT, image_size: tuple[int, int] | None = None) -> pd.DataFrame:
     """Evaluate a baseline configuration on a dataset split.
 
     Args:
@@ -109,6 +110,7 @@ def evaluate_baseline_configuration(configuration: str, predictor: Callable[[np.
         predictor: Callable returning a binary segmentation mask.
         dataframe: Validated DataFrame containing dataset metadata.
         project_root: Root directory used to resolve dataset paths.
+        image_size: Optional target image size (height, width). None preserves the original resolution.
 
     Returns:
         DataFrame containing per-image metadata, segmentation metrics
@@ -128,6 +130,9 @@ def evaluate_baseline_configuration(configuration: str, predictor: Callable[[np.
 
         image, target = load_image_and_mask(image_path, mask_path)
 
+        if image_size is not None:
+            image, target = resize_image_and_mask(image, target, image_size)
+
         evaluation = evaluate_prediction(image, target, predictor)
 
         metadata = {
@@ -144,12 +149,13 @@ def evaluate_baseline_configuration(configuration: str, predictor: Callable[[np.
 
     return pd.DataFrame(results)
 
-def evaluate_baseline_configurations(registry: dict[str, Callable[[np.ndarray], np.ndarray]], split_dataframe: pd.DataFrame) -> pd.DataFrame:
+def evaluate_baseline_configurations(registry: dict[str, Callable[[np.ndarray], np.ndarray]], split_dataframe: pd.DataFrame, image_size: tuple[int, int] | None = None) -> pd.DataFrame:
     """Evaluate multiple baseline configurations on the same dataset split.
 
     Args:
         registry: Mapping between configuration names and prediction functions.
         split_dataframe: DataFrame containing the images and masks to evaluate.
+        image_size: Optional target image size (height, width). None preserves the original resolution.
 
     Returns:
         Concatenated per-image results for all baseline configurations.
@@ -163,7 +169,7 @@ def evaluate_baseline_configurations(registry: dict[str, Callable[[np.ndarray], 
     configuration_results = []
 
     for configuration_name, predictor in registry.items():
-        results = evaluate_baseline_configuration(configuration_name, predictor, split_dataframe)
+        results = evaluate_baseline_configuration(configuration_name, predictor, split_dataframe, image_size=image_size)
         configuration_results.append(results)
 
     return pd.concat(configuration_results, ignore_index=True)
@@ -232,12 +238,17 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument("--output-dir", type=Path, default=Path("results/baselines"), help="Directory where evaluation results will be saved.")
     parser.add_argument("--limit", type=int, default=None, help="Maximum number of images to evaluate.")
     parser.add_argument("--seed", type=int, default=42, help="Random seed used by stochastic baseline configurations.")
-
+    parser.add_argument("--image-size", type=int, nargs=2, metavar=("HEIGHT", "WIDTH"), default=None, help="Target image size (height width). Defaults to the original resolution.")
     arguments = parser.parse_args()
 
     if arguments.limit is not None and arguments.limit <= 0:
         parser.error("--limit must be a strictly positive integer.")
 
+    if arguments.image_size is not None:
+        if any(dimension <= 0 for dimension in arguments.image_size):
+            parser.error("--image-size dimensions must be strictly positive integers.")
+
+        arguments.image_size = tuple(arguments.image_size)
     return arguments
 
 def select_baseline_configurations(registry: dict[str, Callable[[np.ndarray], np.ndarray]], configuration_names: list[str] | None = None) -> dict[str, Callable[[np.ndarray], np.ndarray]]:
@@ -282,6 +293,10 @@ def main() -> None:
     split_dataframe = load_split_dataframe(arguments.split)
     output_directory = arguments.output_dir
 
+    if arguments.image_size is not None:
+        height, width = arguments.image_size
+        output_directory = output_directory / f"resized_{height}x{width}"
+
     if arguments.limit is not None:
         split_dataframe = split_dataframe.head(arguments.limit).copy()
         output_directory = output_directory / "smoke_tests"
@@ -295,11 +310,15 @@ def main() -> None:
     print(f"Number of configurations: {len(selected_registry)}")
     print(f"Total predictions: {len(split_dataframe) * len(selected_registry)}")
     print(f"Random seed: {arguments.seed}")
+
+    resolution = "original" if arguments.image_size is None else f"{arguments.image_size[0]}x{arguments.image_size[1]}"
+    print(f"Image resolution: {resolution}")
+
     print(f"Output directory: {output_directory}")
     print(f"Configurations: {', '.join(selected_registry)}")
     print("-" * 50)
 
-    results = evaluate_baseline_configurations(selected_registry, split_dataframe)
+    results = evaluate_baseline_configurations(selected_registry, split_dataframe, image_size=arguments.image_size)
     summary = summarize_baseline_results(results)
 
     results_path, summary_path = save_baseline_results(results=results, summary=summary, output_directory=output_directory, split=arguments.split)
