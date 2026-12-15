@@ -6,6 +6,7 @@ import torch
 
 from src.models.unet import UNet
 from src.models.deeplabv3plus import DeepLabV3Plus
+from src.models.segformer import SegFormer
 from src.models.factory import SUPPORTED_MODELS, build_model
 
 
@@ -30,6 +31,15 @@ class TestModelFactory(unittest.TestCase):
             "decoder_channels": 256,
         }
 
+        self.segformer_config = {
+            "name": "segformer",
+            "in_channels": 3,
+            "out_channels": 1,
+            "embed_dim": 256,
+            "encoder_dropout": 0.0,
+            "decoder_dropout": 0.1,
+        }
+
     # ---------------------------------------------------------
     # Supported architectures
     # ---------------------------------------------------------
@@ -42,6 +52,14 @@ class TestModelFactory(unittest.TestCase):
 
     def test_supported_models_are_unique(self):
         self.assertEqual(len(SUPPORTED_MODELS), len(set(SUPPORTED_MODELS)))
+
+    def test_segformer_is_supported(self):
+        """Verify that SegFormer is a supported architecture."""
+        self.assertIn("segformer", SUPPORTED_MODELS)
+
+    def test_all_supported_models(self):
+        """Verify the complete set of supported architectures."""
+        self.assertEqual(set(SUPPORTED_MODELS), {"unet", "deeplabv3plus", "segformer"})
 
     # ---------------------------------------------------------
     # U-Net construction
@@ -138,6 +156,69 @@ class TestModelFactory(unittest.TestCase):
         self.assertEqual(self.deeplab_config, original)
 
     # ---------------------------------------------------------
+    # SegFormer construction
+    # ---------------------------------------------------------
+
+    @patch("src.models.factory.SegFormer")
+    def test_segformer_constructor_arguments(self, constructor):
+        """Verify that the factory forwards all SegFormer parameters."""
+        model = build_model(self.segformer_config)
+
+        constructor.assert_called_once_with(
+            in_channels=3,
+            out_channels=1,
+            embed_dim=256,
+            encoder_dropout=0.0,
+            decoder_dropout=0.1,
+        )
+
+        self.assertIs(model, constructor.return_value)
+
+
+    @patch("src.models.factory.SegFormer")
+    def test_segformer_custom_configuration(self, constructor):
+        """Verify construction with custom architecture parameters."""
+        self.segformer_config["in_channels"] = 1
+        self.segformer_config["out_channels"] = 2
+        self.segformer_config["embed_dim"] = 128
+        self.segformer_config["encoder_dropout"] = 0.1
+        self.segformer_config["decoder_dropout"] = 0.2
+
+        build_model(self.segformer_config)
+
+        constructor.assert_called_once_with(
+            in_channels=1,
+            out_channels=2,
+            embed_dim=128,
+            encoder_dropout=0.1,
+            decoder_dropout=0.2,
+        )
+
+
+    @patch("src.models.factory.SegFormer")
+    def test_segformer_configuration_unchanged(self, constructor):
+        """Verify that model construction preserves the configuration."""
+        original = copy.deepcopy(self.segformer_config)
+
+        build_model(self.segformer_config)
+
+        self.assertEqual(self.segformer_config, original)
+
+
+    @patch("src.models.factory.SegFormer")
+    def test_segformer_resume_construction(self, constructor):
+        """Verify SegFormer construction during checkpoint resume."""
+        build_model(self.segformer_config, initialize_pretrained=False)
+
+        constructor.assert_called_once_with(
+            in_channels=3,
+            out_channels=1,
+            embed_dim=256,
+            encoder_dropout=0.0,
+            decoder_dropout=0.1,
+        )
+
+    # ---------------------------------------------------------
     # Pretrained initialization and checkpoint resume
     # ---------------------------------------------------------
 
@@ -232,6 +313,19 @@ class TestModelFactory(unittest.TestCase):
                 with self.assertRaises(TypeError):
                     build_model(config)
 
+    def test_missing_segformer_parameters(self):
+        """Verify that missing SegFormer parameters raise KeyError."""
+        for key in self.segformer_config:
+            if key == "name":
+                continue
+
+            with self.subTest(key=key):
+                config = copy.deepcopy(self.segformer_config)
+                del config[key]
+
+                with self.assertRaises(KeyError):
+                    build_model(config)
+
     # ---------------------------------------------------------
     # Real model integration
     # ---------------------------------------------------------
@@ -268,6 +362,30 @@ class TestModelFactory(unittest.TestCase):
 
     def test_real_deeplab_forward(self):
         model = build_model(self.deeplab_config)
+        model.eval()
+
+        images = torch.rand((1, 3, 64, 64))
+
+        with torch.inference_mode():
+            logits = model(images)
+
+        self.assertEqual(logits.shape, (1, 1, 64, 64))
+        self.assertTrue(torch.isfinite(logits).all().item())
+
+    def test_real_segformer_construction(self):
+        """Verify the construction and parameter count of SegFormer."""
+        model = build_model(self.segformer_config)
+
+        self.assertIsInstance(model, SegFormer)
+
+        num_parameters = sum(parameter.numel() for parameter in model.parameters())
+
+        self.assertEqual(num_parameters, 3714401)
+
+
+    def test_real_segformer_forward(self):
+        """Verify the output shape and numerical stability."""
+        model = build_model(self.segformer_config)
         model.eval()
 
         images = torch.rand((1, 3, 64, 64))

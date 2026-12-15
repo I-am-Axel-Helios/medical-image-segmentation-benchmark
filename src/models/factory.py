@@ -4,9 +4,9 @@ from torch import nn
 
 from src.models.unet import UNet
 from src.models.deeplabv3plus import DeepLabV3Plus
+from src.models.segformer import SegFormer
 
-
-SUPPORTED_MODELS = ("unet", "deeplabv3plus")
+SUPPORTED_MODELS = ("unet", "deeplabv3plus", "segformer")
 
 
 def build_model(model_config: dict, initialize_pretrained: bool = True) -> nn.Module:
@@ -58,6 +58,15 @@ def build_model(model_config: dict, initialize_pretrained: bool = True) -> nn.Mo
             aspp_channels=model_config["aspp_channels"],
             low_level_projection_channels=model_config["low_level_projection_channels"],
             decoder_channels=model_config["decoder_channels"],
+        )
+
+    if model_name == "segformer":
+        return SegFormer(
+            in_channels=model_config["in_channels"],
+            out_channels=model_config["out_channels"],
+            embed_dim=model_config["embed_dim"],
+            encoder_dropout=model_config["encoder_dropout"],
+            decoder_dropout=model_config["decoder_dropout"],
         )
 
     raise ValueError(f"Unsupported model architecture: {model_name}")
