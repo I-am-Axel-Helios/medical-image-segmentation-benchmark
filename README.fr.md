@@ -214,13 +214,12 @@ Le benchmark étudiera :
 
 ### 5.4. Évaluation de la robustesse
 
-Les perturbations envisagées comprennent :
+Les perturbations évaluées comprennent :
 
 - Bruit gaussien.
 - Flou gaussien.
 - Variations de contraste.
 - Variations de luminosité.
-- Dégradation de la qualité des images.
 
 ### 5.5. Expériences complémentaires
 
@@ -263,6 +262,7 @@ medical-image-segmentation-benchmark/
 │       ├── val.csv
 │       └── test.csv
 ├── figures/
+│   ├── robustness/  # 6 PNG
 │   ├── benchmark/  # 8 PNG
 │   ├── dataset/
 │   ├── baselines/
@@ -274,6 +274,8 @@ medical-image-segmentation-benchmark/
 │   └── segformer_bce_dice/
 │       └── val/  # 16 PNG
 ├── results/
+│   ├── robustness/
+│   │   └── comparison/  # 5 CSV
 │   ├── benchmark/  # 6 CSV
 │   ├── dataset_statistics.csv
 │   ├── dataset_issues.csv
@@ -347,6 +349,8 @@ medical-image-segmentation-benchmark/
 │   ├── evaluate_model.py
 │   ├── select_model_examples.py
 │   ├── visualize_model_predictions.py
+│   ├── evaluate_robustness.py
+│   ├── compare_robustness.py
 │   ├── compare_models.py
 │   └── analyze_segmentation_errors.py
 ├── src/
@@ -391,6 +395,7 @@ medical-image-segmentation-benchmark/
 │   ├── test_deeplabv3plus.py
 │   ├── test_segformer.py
 │   ├── test_factory.py
+│   ├── test_compare_robustness.py
 │   ├── test_compare_models.py
 │   └── test_analyze_segmentation_errors.py
 ├── .gitignore
@@ -539,6 +544,16 @@ python -m unittest discover -s tests -p "test_compare_models.py" -v
 python -m unittest discover -s tests -v
 ```
 
+### 8.15. Reproduire le benchmark de robustesse
+
+Après récupération des résultats de robustesse des cinq méthodes, consolider localement les CSV et les figures :
+
+```powershell
+python -m scripts.compare_robustness --root-dir . --output-dir results/robustness/comparison --figures-dir figures/robustness --dpi 150
+python -m unittest discover -s tests -p "test_compare_robustness.py" -v
+python -m unittest discover -s tests -q
+```
+
 ## 9. Roadmap du projet
 
 - [x] 0. Fondamentaux de la segmentation
@@ -553,8 +568,8 @@ python -m unittest discover -s tests -v
 - [x] 9. DeepLabV3+
 - [x] 10. SegFormer
 - [x] 11. Benchmark comparatif
-- [ ] 12. Évaluation de la robustesse
-- [ ] 13. Expériences complémentaires
+- [x] 12. Évaluation de la robustesse
+- [ ] 13. Expériences complémentaires (facultatives, reportées)
 - [ ] 14. Analyse scientifique et finalisation
 
 ## 10. Résultats actuels
@@ -784,7 +799,7 @@ DeepLabV3+ améliore le Macro Dice de 6,12 points et réduit la dispersion des s
 
 Le gain est particulièrement marqué pour la strate 3 (+13,68 points). La strate 0 reste difficile : 36 images sur 38 sont sur-segmentées en surface. Les résultats décrivent les modèles entraînés et ne permettent pas d'isoler l'effet causal de l'ASPP ou du backbone.
 
-Seize figures qualitatives sont disponibles dans `figures/deeplabv3plus_bce_dice/val/` et cinq rapports statistiques dans `results/deeplabv3plus_bce_dice/analysis/val/`. Le benchmark final est présenté en section 10.11 ; la robustesse reste à étudier.
+Seize figures qualitatives sont disponibles dans `figures/deeplabv3plus_bce_dice/val/` et cinq rapports statistiques dans `results/deeplabv3plus_bce_dice/analysis/val/`. Le benchmark final est présenté en section 10.11 ; la robustesse est présentée en section 10.12.
 
 ### 10.9. Architecture et entraînement de SegFormer
 
@@ -822,7 +837,7 @@ Le Dice médian est de 82,82 %, avec 17 images sous 0,5, 104 à au moins 0,7 et 
 
 Les petites lésions tendent à être surestimées et les grandes sous-estimées. Les 16 figures sélectionnées illustrent les erreurs de contours, les régions manquées et les faux positifs sur les tissus environnants ; elles ne constituent pas un échantillon représentatif. SegFormer dépasse U-Net de 1,11 point de Macro Dice mais reste derrière DeepLabV3+ de 5,02 points sur la validation. Ces résultats proviennent d’un seul entraînement par architecture et ne démontrent ni supériorité statistique ni généralisation externe. Les latences GPU ne sont pas directement comparables aux mesures CPU des baselines.
 
-Les résultats sont disponibles dans `results/segformer_bce_dice/` (configuration, historique, trois CSV d’évaluation et cinq rapports d’analyse) et les 16 figures dans `figures/segformer_bce_dice/val/`. Le benchmark harmonisé est terminé (section 10.11) ; la robustesse reste à étudier.
+Les résultats sont disponibles dans `results/segformer_bce_dice/` (configuration, historique, trois CSV d’évaluation et cinq rapports d’analyse) et les 16 figures dans `figures/segformer_bce_dice/val/`. Le benchmark harmonisé est terminé (section 10.11) ; la robustesse est présentée en section 10.12.
 
 
 ### 10.11. Benchmark comparatif harmonisé
@@ -906,10 +921,80 @@ Six CSV validés dans `results/benchmark/` :
 | `stratum_comparison.csv` | 40 |
 | `efficiency_comparison.csv` | 10 |
 
-Les huit figures PNG ont également passé les contrôles d’intégrité. La robustesse, les répétitions multi-graines et la validation externe ne sont pas encore réalisées.
+Les huit figures PNG ont également passé les contrôles d’intégrité. La robustesse est présentée en section 10.12 ; les répétitions multi-graines et la validation externe restent à réaliser.
 
-La suite finale de tests de régression locale recense 1 544 tests : 1 538 réussis, 6 ignorés, aucun échec ni erreur.
+À la clôture de la section 11, la suite de tests de régression locale recense 1 544 tests : 1 538 réussis, 6 ignorés, aucun échec ni erreur.
 La durée d'exécution est de 136,694 secondes. Les 54 tests spécifiques au benchmark ont réussi.
+
+### 10.12. Évaluation de la robustesse
+
+Les cinq méthodes ont été évaluées sur les 150 images de test à 256 x 256 pixels, avec quatre dégradations (bruit gaussien, flou gaussien, réduction de luminosité et de contraste), chacune à trois niveaux de sévérité. Les masques de référence restent inchangés et les checkpoints sélectionnés sur validation sont réutilisés sans réentraînement. La graine est fixée à 42.
+
+Le protocole couvre 60 combinaisons méthode-dégradation-sévérité et 9 000 prédictions dégradées. Tous les contrôles d’intégrité ont réussi.
+
+#### Résultats globaux
+
+| Méthode | Dice initial | Dice dégradé moyen | Dice sévère moyen | Perte (pp) | Rétention |
+|---|---:|---:|---:|---:|---:|
+| DeepLabV3+ | 77,79 % | 73,68 % | 68,27 % | 4,11 | 94,72 % |
+| SegFormer | 75,51 % | 73,00 % | 70,41 % | 2,51 | 96,68 % |
+| U-Net | 71,25 % | 56,49 % | 35,59 % | 14,76 | 79,28 % |
+| Otsu | 35,29 % | 35,21 % | 35,14 % | 0,08 | 99,78 % |
+| K-means | 33,32 % | 33,51 % | 33,79 % | -0,19 | 100,57 % |
+
+DeepLabV3+ domine en qualité absolue moyenne (73,68 %), tandis que SegFormer conserve mieux son Dice parmi les réseaux neuronaux (96,68 %). La rétention est le rapport du Dice dégradé moyen au Dice initial. La stabilité des baselines ne compense pas leur faible qualité absolue ; la légère amélioration de K-means ne démontre pas un bénéfice général des dégradations.
+
+#### Résultats par dégradation
+
+| Méthode | Bruit | Flou | Luminosité | Contraste |
+|---|---:|---:|---:|---:|
+| DeepLabV3+ | 74,66 % | 76,22 % | 70,69 % | 73,16 % |
+| SegFormer | 73,73 % | 73,83 % | 72,94 % | 71,51 % |
+| U-Net | 65,21 % | 51,86 % | 48,56 % | 60,33 % |
+| Otsu | 35,03 % | 35,21 % | 35,31 % | 35,29 % |
+| K-means | 33,14 % | 33,37 % | 33,79 % | 33,75 % |
+
+#### Résultats par sévérité
+
+| Méthode | Légère | Modérée | Sévère |
+|---|---:|---:|---:|
+| DeepLabV3+ | 77,39 % | 75,39 % | 68,27 % |
+| SegFormer | 74,86 % | 73,74 % | 70,41 % |
+| U-Net | 70,41 % | 63,48 % | 35,59 % |
+| Otsu | 35,25 % | 35,24 % | 35,14 % |
+| K-means | 33,33 % | 33,42 % | 33,79 % |
+
+SegFormer dépasse DeepLabV3+ de 2,14 points sous dégradations sévères. U-Net perd 35,67 points par rapport aux images originales. Les mécanismes multi-échelles et d’attention constituent des hypothèses explicatives, non des effets causaux démontrés.
+
+#### Artefacts et validation
+
+`results/robustness/comparison/`
+
+| CSV | Lignes |
+|---|---:|
+| `robustness_per_image.csv` | 9000 |
+| `robustness_summary.csv` | 60 |
+| `robustness_ranking.csv` | 5 |
+| `corruption_comparison.csv` | 20 |
+| `severity_comparison.csv` | 15 |
+
+![corruption curves](figures/robustness/corruption_curves.png)
+
+![mean robustness comparison](figures/robustness/mean_robustness_comparison.png)
+
+![quality retention tradeoff](figures/robustness/quality_retention_tradeoff.png)
+
+![robustness heatmap](figures/robustness/robustness_heatmap.png)
+
+![severe corruption comparison](figures/robustness/severe_corruption_comparison.png)
+
+![severity curves](figures/robustness/severity_curves.png)
+
+Les 17 tests de consolidation ont réussi en 1,912 s. La suite complète recense 1 661 tests : 1 655 réussis, 6 ignorés, aucun échec (71,239 s).
+
+#### Synthèse scientifique
+
+DeepLabV3+ maximise le Dice initial et dégradé moyen ; SegFormer offre un compromis qualité-latence et la meilleure qualité sous dégradations sévères ; U-Net reste le réseau le plus rapide sur le GPU mesuré. Les résultats ne démontrent pas de supériorité statistique ni de validité clinique.
 
 ## 11. Limites méthodologiques
 
@@ -925,6 +1010,10 @@ La durée d'exécution est de 136,694 secondes. Les 54 tests spécifiques au ben
 - Les résultats U-Net, DeepLabV3+ et SegFormer reposent chacun sur un seul entraînement ; la variabilité entre graines reste à mesurer.
 - Les analyses par strate sont descriptives ; le benchmark final harmonise la résolution, mais les latences CPU et GPU ne sont pas directement comparables.
 - Aucune validation externe n'a encore été réalisée.
+
+- Les dégradations synthétiques ne couvrent pas toute la variabilité clinique réelle.
+- Les moyennes de robustesse pondèrent également les conditions étudiées ; aucune fréquence clinique n’est supposée.
+- Les effets propres aux composants architecturaux nécessitent des ablations et des répétitions indépendantes.
 
 Le projet est destiné à des fins pédagogiques et de recherche expérimentale, et non à un déploiement clinique.
 
@@ -948,8 +1037,10 @@ Version anglaise : [README.md](README.md)
 
 ## 15. État du projet
 
-Projet en cours de développement.
+Pipeline expérimental principal terminé.
 
-Étape actuelle : benchmark comparatif terminé (section 11).
+Étape actuelle : section 12 terminée sur le plan expérimental et documentée.
 
-Prochaine étape : évaluation de la robustesse (section 12).
+Section 13 : expériences facultatives reportées.
+
+Prochaine étape : section 14, synthèse scientifique et finalisation du projet.

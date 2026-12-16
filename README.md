@@ -214,13 +214,12 @@ The benchmark will investigate:
 
 ### 5.4. Robustness Evaluation
 
-Planned image perturbations include:
+Evaluated image perturbations include:
 
 - Gaussian noise.
 - Gaussian blur.
 - Contrast variations.
 - Brightness variations.
-- Image quality degradation.
 
 ### 5.5. Additional Experiments
 
@@ -263,6 +262,7 @@ medical-image-segmentation-benchmark/
 │       ├── val.csv
 │       └── test.csv
 ├── figures/
+│   ├── robustness/  # 6 PNG
 │   ├── benchmark/  # 8 PNG
 │   ├── dataset/
 │   ├── baselines/
@@ -274,6 +274,8 @@ medical-image-segmentation-benchmark/
 │   └── segformer_bce_dice/
 │       └── val/  # 16 PNG
 ├── results/
+│   ├── robustness/
+│   │   └── comparison/  # 5 CSV
 │   ├── benchmark/  # 6 CSV
 │   ├── dataset_statistics.csv
 │   ├── dataset_issues.csv
@@ -347,6 +349,8 @@ medical-image-segmentation-benchmark/
 │   ├── evaluate_model.py
 │   ├── select_model_examples.py
 │   ├── visualize_model_predictions.py
+│   ├── evaluate_robustness.py
+│   ├── compare_robustness.py
 │   ├── compare_models.py
 │   └── analyze_segmentation_errors.py
 ├── src/
@@ -391,6 +395,7 @@ medical-image-segmentation-benchmark/
 │   ├── test_deeplabv3plus.py
 │   ├── test_segformer.py
 │   ├── test_factory.py
+│   ├── test_compare_robustness.py
 │   ├── test_compare_models.py
 │   └── test_analyze_segmentation_errors.py
 ├── .gitignore
@@ -539,6 +544,16 @@ python -m unittest discover -s tests -p "test_compare_models.py" -v
 python -m unittest discover -s tests -v
 ```
 
+### 8.15. Reproduce the Robustness Benchmark
+
+After retrieving robustness results for all five methods, consolidate CSVs and figures locally:
+
+```powershell
+python -m scripts.compare_robustness --root-dir . --output-dir results/robustness/comparison --figures-dir figures/robustness --dpi 150
+python -m unittest discover -s tests -p "test_compare_robustness.py" -v
+python -m unittest discover -s tests -q
+```
+
 ## 9. Project Roadmap
 
 - [x] 0. Segmentation fundamentals
@@ -553,8 +568,8 @@ python -m unittest discover -s tests -v
 - [x] 9. DeepLabV3+
 - [x] 10. SegFormer
 - [x] 11. Comparative benchmark
-- [ ] 12. Robustness evaluation
-- [ ] 13. Additional experiments
+- [x] 12. Robustness evaluation
+- [ ] 13. Additional experiments (optional, deferred)
 - [ ] 14. Scientific analysis and project finalization
 
 ## 10. Current Results
@@ -784,7 +799,7 @@ DeepLabV3+ improves Macro Dice by 6.12 percentage points and reduces score dispe
 
 The improvement is particularly pronounced in stratum 3 (+13.68 percentage points). Stratum 0 remains challenging: 36 of 38 images are oversegmented by area. These results describe the trained models and do not isolate the causal effect of ASPP or the backbone.
 
-Sixteen qualitative figures are available in `figures/deeplabv3plus_bce_dice/val/` and five statistical reports in `results/deeplabv3plus_bce_dice/analysis/val/`. Final test benchmarking is reported in Section 10.11; robustness experiments remain pending.
+Sixteen qualitative figures are available in `figures/deeplabv3plus_bce_dice/val/` and five statistical reports in `results/deeplabv3plus_bce_dice/analysis/val/`. Final test benchmarking is reported in Section 10.11; robustness results are reported in Section 10.12.
 
 ### 10.9. SegFormer Architecture and Training
 
@@ -822,7 +837,7 @@ Median Dice is 82.82%, with 17 images below 0.5, 104 at or above 0.7 and 52 at o
 
 Small lesions tend to be overestimated and large lesions underestimated. The 16 selected figures illustrate boundary errors, missed regions and false positives on surrounding tissue; they are not a representative sample. SegFormer exceeds U-Net by 1.11 percentage points in validation Macro Dice but trails DeepLabV3+ by 5.02 points. These single-run results do not establish statistical superiority or external generalization. GPU latencies are not directly comparable with baseline CPU timings.
 
-Results are available in `results/segformer_bce_dice/` (configuration, history, three evaluation CSVs and five analysis reports), with 16 figures in `figures/segformer_bce_dice/val/`. Harmonized test benchmarking is complete (Section 10.11); robustness evaluation remains pending.
+Results are available in `results/segformer_bce_dice/` (configuration, history, three evaluation CSVs and five analysis reports), with 16 figures in `figures/segformer_bce_dice/val/`. Harmonized test benchmarking is complete (Section 10.11); robustness results are reported in Section 10.12.
 
 
 ### 10.11. Harmonized Comparative Benchmark
@@ -893,7 +908,7 @@ U-Net is the fastest GPU model; SegFormer provides an intermediate quality-laten
 
 #### Validation and artifacts
 
-Checks validated 10 method-split combinations, 1,500 per-image rows, 12,000 individual metric comparisons and 98,304,000 pixel evaluations (pixels repeated across methods). Cross-model consistency, stratum coverage and weighted reconstruction of Macro Dice passed. All 54 benchmark-specific tests passed; the intermediate full suite contained 1,490 tests with 6 skipped. The final full-suite count remains to be confirmed.
+Checks validated 10 method-split combinations, 1,500 per-image rows, 12,000 individual metric comparisons and 98,304,000 pixel evaluations (pixels repeated across methods). Cross-model consistency, stratum coverage and weighted reconstruction of Macro Dice passed. All 54 benchmark-specific tests passed; the intermediate full suite contained 1,490 tests with 6 skipped. The final Section 11 count is reported below.
 
 Six validated CSVs in `results/benchmark/`:
 
@@ -906,10 +921,80 @@ Six validated CSVs in `results/benchmark/`:
 | `stratum_comparison.csv` | 40 |
 | `efficiency_comparison.csv` | 10 |
 
-All eight PNG figures also passed artifact integrity checks. Robustness, multi-seed repetitions and external validation remain pending.
+All eight PNG figures also passed artifact integrity checks. Robustness is reported in Section 10.12; multi-seed repetitions and external validation remain pending.
 
-The final local regression suite discovered 1,544 tests: 1,538 passed, 6 skipped, with no failures or errors.
+At the Section 11 milestone, the local regression suite discovered 1,544 tests: 1,538 passed, 6 skipped, with no failures or errors.
 Execution time was 136.694 seconds. All 54 benchmark-specific tests passed.
+
+### 10.12. Robustness Evaluation
+
+All five methods were evaluated on the 150 held-out test images at 256 x 256 pixels using four corruptions (Gaussian noise, Gaussian blur, reduced brightness and reduced contrast), each at three severity levels. Reference masks remain unchanged and validation-selected checkpoints are reused without retraining. The random seed is 42.
+
+The protocol covers 60 method-corruption-severity combinations and 9,000 corrupted-image predictions. All integrity checks passed.
+
+#### Overall results
+
+| Method | Clean Dice | Mean corrupted Dice | Severe mean Dice | Drop (pp) | Retention |
+|---|---:|---:|---:|---:|---:|
+| DeepLabV3+ | 77.79% | 73.68% | 68.27% | 4.11 | 94.72% |
+| SegFormer | 75.51% | 73.00% | 70.41% | 2.51 | 96.68% |
+| U-Net | 71.25% | 56.49% | 35.59% | 14.76 | 79.28% |
+| Otsu | 35.29% | 35.21% | 35.14% | 0.08 | 99.78% |
+| K-means | 33.32% | 33.51% | 33.79% | -0.19 | 100.57% |
+
+DeepLabV3+ achieves the highest absolute mean quality (73.68%), while SegFormer retains the most Dice among neural models (96.68%). Retention is the ratio of mean corrupted Dice to clean Dice. Classical baseline stability does not compensate for low absolute quality; the slight K-means improvement does not demonstrate a general benefit of corruption.
+
+#### Results by corruption
+
+| Method | Noise | Blur | Brightness | Contrast |
+|---|---:|---:|---:|---:|
+| DeepLabV3+ | 74.66% | 76.22% | 70.69% | 73.16% |
+| SegFormer | 73.73% | 73.83% | 72.94% | 71.51% |
+| U-Net | 65.21% | 51.86% | 48.56% | 60.33% |
+| Otsu | 35.03% | 35.21% | 35.31% | 35.29% |
+| K-means | 33.14% | 33.37% | 33.79% | 33.75% |
+
+#### Results by severity
+
+| Method | Mild | Moderate | Severe |
+|---|---:|---:|---:|
+| DeepLabV3+ | 77.39% | 75.39% | 68.27% |
+| SegFormer | 74.86% | 73.74% | 70.41% |
+| U-Net | 70.41% | 63.48% | 35.59% |
+| Otsu | 35.25% | 35.24% | 35.14% |
+| K-means | 33.33% | 33.42% | 33.79% |
+
+SegFormer exceeds DeepLabV3+ by 2.14 percentage points under severe corruptions. U-Net loses 35.67 points relative to clean images. Multiscale and attention mechanisms are possible explanations, not demonstrated causal effects.
+
+#### Artifacts and validation
+
+`results/robustness/comparison/`
+
+| CSV | Rows |
+|---|---:|
+| `robustness_per_image.csv` | 9000 |
+| `robustness_summary.csv` | 60 |
+| `robustness_ranking.csv` | 5 |
+| `corruption_comparison.csv` | 20 |
+| `severity_comparison.csv` | 15 |
+
+![corruption curves](figures/robustness/corruption_curves.png)
+
+![mean robustness comparison](figures/robustness/mean_robustness_comparison.png)
+
+![quality retention tradeoff](figures/robustness/quality_retention_tradeoff.png)
+
+![robustness heatmap](figures/robustness/robustness_heatmap.png)
+
+![severe corruption comparison](figures/robustness/severe_corruption_comparison.png)
+
+![severity curves](figures/robustness/severity_curves.png)
+
+All 17 consolidation tests passed in 1.912 s. The full suite discovered 1,661 tests: 1,655 passed, 6 skipped, no failures (71.239 s).
+
+#### Scientific synthesis
+
+DeepLabV3+ maximizes clean and mean corrupted Dice; SegFormer offers a quality-latency trade-off and the highest quality under severe corruptions; U-Net remains the fastest neural model on the measured GPU. Results do not establish statistical superiority or clinical validity.
 
 ## 11. Methodological Limitations
 
@@ -925,6 +1010,10 @@ Execution time was 136.694 seconds. All 54 benchmark-specific tests passed.
 - U-Net, DeepLabV3+ and SegFormer results each rely on a single training run; variability across seeds remains to be measured.
 - Stratum analyses are descriptive; the final benchmark harmonizes resolution, but CPU and GPU latencies are not directly comparable.
 - External validation has not yet been performed.
+
+- Synthetic corruptions do not cover the full variability of clinical acquisitions.
+- Robustness averages weight the studied conditions equally; no clinical frequency is assumed.
+- Isolating architectural effects requires ablations and independent repetitions.
 
 The project is intended for educational and experimental research purposes, not clinical deployment.
 
@@ -948,8 +1037,10 @@ French version: [README.fr.md](README.fr.md)
 
 ## 15. Project Status
 
-Work in progress.
+Core experimental pipeline complete.
 
-Current milestone: comparative benchmark completed (Section 11).
+Current milestone: Section 12 experiments completed and documented.
 
-Next milestone: robustness evaluation (Section 12).
+Section 13: optional experiments deferred.
+
+Next milestone: Section 14, scientific synthesis and project finalization.
