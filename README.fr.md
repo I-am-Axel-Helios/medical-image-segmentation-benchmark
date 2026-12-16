@@ -173,16 +173,16 @@ Les dix contrôles d'intégrité ont réussi : aucun chevauchement d'images ou d
 
 Les manifests `data/splits/train.csv`, `val.csv` et `test.csv` définissent le découpage commun du benchmark. Le jeu de validation servira au réglage des hyperparamètres et des seuils ; le jeu de test sera réservé à l'évaluation finale.
 
-## 5. Protocole expérimental prévu
+## 5. Protocole expérimental
 
 ### 5.1. Approches de segmentation
 
 | Approche | Type | Statut |
 |---|---|---|
 | Baselines Otsu et K-means | Traitement d'images | Évaluées |
-| U-Net | CNN encodeur-décodeur | Entraînée, évaluée et analysée sur la validation ; test à venir |
-| DeepLabV3+ | CNN à convolutions dilatées | Entraînée, évaluée et analysée sur la validation ; test à venir |
-| SegFormer | Segmentation à base de Transformers | Entraîné, évalué et analysé sur la validation ; test à réaliser |
+| U-Net | CNN encodeur-décodeur | Entraînement et évaluations validation/test terminés |
+| DeepLabV3+ | CNN à convolutions dilatées | Entraînement et évaluations validation/test terminés |
+| SegFormer | Segmentation à base de Transformers | Entraînement et évaluations validation/test terminés |
 
 ### 5.2. Métriques d'évaluation
 
@@ -263,6 +263,7 @@ medical-image-segmentation-benchmark/
 │       ├── val.csv
 │       └── test.csv
 ├── figures/
+│   ├── benchmark/  # 8 PNG
 │   ├── dataset/
 │   ├── baselines/
 │   │   └── val/  # 12 PNG
@@ -273,6 +274,7 @@ medical-image-segmentation-benchmark/
 │   └── segformer_bce_dice/
 │       └── val/  # 16 PNG
 ├── results/
+│   ├── benchmark/  # 6 CSV
 │   ├── dataset_statistics.csv
 │   ├── dataset_issues.csv
 │   ├── perceptual_duplicates_reviewed.csv
@@ -281,13 +283,17 @@ medical-image-segmentation-benchmark/
 │   │   ├── val_per_image.csv
 │   │   ├── val_summary.csv
 │   │   ├── val_qualitative_selection.csv
+│   │   ├── resized_256x256/  # harmonized val/test CSV
 │   │   ├── test_per_image.csv
 │   │   └── test_summary.csv
 │   ├── unet_bce_dice/
 │   │   ├── config.yaml
 │   │   ├── history.csv
 │   │   ├── evaluation/
-│   │   │   └── val_per_image.csv
+│   │   │   ├── val_per_image.csv
+│   │   │   ├── val_summary.csv
+│   │   │   ├── test_per_image.csv
+│   │   │   └── test_summary.csv
 │   │   └── analysis/
 │   │       └── val/
 │   │           ├── dice_statistics.csv
@@ -301,6 +307,8 @@ medical-image-segmentation-benchmark/
 │   │   ├── evaluation/
 │   │   │   ├── val_per_image.csv
 │   │   │   ├── val_summary.csv
+│   │   │   ├── test_per_image.csv
+│   │   │   ├── test_summary.csv
 │   │   │   └── val_qualitative_selection.csv
 │   │   └── analysis/
 │   │       └── val/  # 5 CSV reports
@@ -339,6 +347,7 @@ medical-image-segmentation-benchmark/
 │   ├── evaluate_model.py
 │   ├── select_model_examples.py
 │   ├── visualize_model_predictions.py
+│   ├── compare_models.py
 │   └── analyze_segmentation_errors.py
 ├── src/
 │   ├── datasets/
@@ -361,6 +370,7 @@ medical-image-segmentation-benchmark/
 │   │   └── callbacks.py
 │   └── utils/
 │       ├── union_find.py
+│       ├── benchmark_visualization.py
 │       └── visualization.py
 ├── tests/
 │   ├── test_baseline.py
@@ -381,6 +391,7 @@ medical-image-segmentation-benchmark/
 │   ├── test_deeplabv3plus.py
 │   ├── test_segformer.py
 │   ├── test_factory.py
+│   ├── test_compare_models.py
 │   └── test_analyze_segmentation_errors.py
 ├── .gitignore
 ├── requirements.txt
@@ -518,6 +529,16 @@ python -m unittest discover -s tests -p "test_factory.py" -v
 python -m scripts.analyze_segmentation_errors --results results/segformer_bce_dice/evaluation/val_per_image.csv --split data/splits/val.csv --output-dir results/segformer_bce_dice/analysis/val
 ```
 
+### 8.14. Reproduire le benchmark comparatif
+
+Depuis la racine, après récupération des CSV de validation et de test des trois modèles et des baselines à 256 x 256 :
+
+```powershell
+python -m scripts.compare_models --output-dir results/benchmark --figures-dir figures/benchmark --plot-split test --dpi 150
+python -m unittest discover -s tests -p "test_compare_models.py" -v
+python -m unittest discover -s tests -v
+```
+
 ## 9. Roadmap du projet
 
 - [x] 0. Fondamentaux de la segmentation
@@ -531,7 +552,7 @@ python -m scripts.analyze_segmentation_errors --results results/segformer_bce_di
 - [x] 8. Évaluation qualitative et quantitative
 - [x] 9. DeepLabV3+
 - [x] 10. SegFormer
-- [ ] 11. Benchmark comparatif
+- [x] 11. Benchmark comparatif
 - [ ] 12. Évaluation de la robustesse
 - [ ] 13. Expériences complémentaires
 - [ ] 14. Analyse scientifique et finalisation
@@ -563,7 +584,7 @@ Travaux réalisés :
 - Implémentation modulaire et validation technique du U-Net.
 - Validation des 66 nouveaux tests et des 455 tests globaux sur CPU.
 
-### 10.1. Résultats des baselines sur le test
+### 10.1. Résultats historiques des baselines sur le test (résolution native)
 
 150 images, 300 prédictions, graine 42, exécution locale sur CPU.
 
@@ -666,7 +687,7 @@ Le pipeline comprend le Dataset PyTorch, les transformations, les DataLoaders, u
 
 La loss train passe de 0,607491 à 0,254665 et la loss validation de 0,599270 à 0,252273. Le Macro Dice validation gagne 64,19 points. La chute temporaire à l'époque 13 est suivie d'une récupération dès l'époque 14 ; sa cause n'est pas établie. Aucun surapprentissage durable évident n'est observé, mais la convergence complète et la généralisation externe ne sont pas démontrées.
 
-Le Macro Dice validation dépasse celui d'Otsu (35,89 %) et de K-means (34,40 %). Cette comparaison est préliminaire : les baselines utilisent la résolution native, U-Net des images de 256 x 256. Le test U-Net reste à réaliser selon un protocole harmonisé.
+Le Macro Dice validation dépasse celui d'Otsu (35,89 %) et de K-means (34,40 %). Cette comparaison est préliminaire : les baselines utilisent la résolution native, U-Net des images de 256 x 256. Le benchmark harmonisé est désormais disponible en section 10.11.
 
 | Mesure computationnelle | Valeur |
 |---|---:|
@@ -763,7 +784,7 @@ DeepLabV3+ améliore le Macro Dice de 6,12 points et réduit la dispersion des s
 
 Le gain est particulièrement marqué pour la strate 3 (+13,68 points). La strate 0 reste difficile : 36 images sur 38 sont sur-segmentées en surface. Les résultats décrivent les modèles entraînés et ne permettent pas d'isoler l'effet causal de l'ASPP ou du backbone.
 
-Seize figures qualitatives sont disponibles dans `figures/deeplabv3plus_bce_dice/val/` et cinq rapports statistiques dans `results/deeplabv3plus_bce_dice/analysis/val/`. Le benchmark final sur le test et les expériences de robustesse restent à réaliser.
+Seize figures qualitatives sont disponibles dans `figures/deeplabv3plus_bce_dice/val/` et cinq rapports statistiques dans `results/deeplabv3plus_bce_dice/analysis/val/`. Le benchmark final est présenté en section 10.11 ; la robustesse reste à étudier.
 
 ### 10.9. Architecture et entraînement de SegFormer
 
@@ -801,7 +822,94 @@ Le Dice médian est de 82,82 %, avec 17 images sous 0,5, 104 à au moins 0,7 et 
 
 Les petites lésions tendent à être surestimées et les grandes sous-estimées. Les 16 figures sélectionnées illustrent les erreurs de contours, les régions manquées et les faux positifs sur les tissus environnants ; elles ne constituent pas un échantillon représentatif. SegFormer dépasse U-Net de 1,11 point de Macro Dice mais reste derrière DeepLabV3+ de 5,02 points sur la validation. Ces résultats proviennent d’un seul entraînement par architecture et ne démontrent ni supériorité statistique ni généralisation externe. Les latences GPU ne sont pas directement comparables aux mesures CPU des baselines.
 
-Les résultats sont disponibles dans `results/segformer_bce_dice/` (configuration, historique, trois CSV d’évaluation et cinq rapports d’analyse) et les 16 figures dans `figures/segformer_bce_dice/val/`. Le benchmark harmonisé sur le test et la robustesse restent à réaliser.
+Les résultats sont disponibles dans `results/segformer_bce_dice/` (configuration, historique, trois CSV d’évaluation et cinq rapports d’analyse) et les 16 figures dans `figures/segformer_bce_dice/val/`. Le benchmark harmonisé est terminé (section 10.11) ; la robustesse reste à étudier.
+
+
+### 10.11. Benchmark comparatif harmonisé
+
+Les cinq méthodes sont évaluées sur les mêmes 150 images de validation et 150 images de test, à 256 x 256 pixels, avec les mêmes masques de référence. Les configurations classiques sont sélectionnées sur la validation ; les modèles neuronaux utilisent les meilleurs checkpoints de validation et un seuil de 0,5. Le Macro Dice est le critère principal de classement. Les résultats ci-dessous remplacent les comparaisons préliminaires à résolution native pour le classement final.
+
+| Model | Macro Dice (val) | Macro Dice (test) | Micro Dice (test) | Macro IoU (test) | Precision (macro) | Recall (macro) | Dice std |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| DeepLabV3+ | 81,02% | 77,79% | 79,28% | 67,41% | 77,77% | 85,80% | 20,35% |
+| SegFormer | 76,00% | 75,51% | 73,62% | 63,88% | 82,11% | 76,96% | 18,79% |
+| U-Net | 74,89% | 71,25% | 74,43% | 60,77% | 78,78% | 72,39% | 26,51% |
+| Otsu | 35,88% | 35,29% | 37,53% | 24,14% | 25,89% | 89,35% | 22,81% |
+| K-means | 34,43% | 33,32% | 36,03% | 22,46% | 22,98% | 96,09% | 21,95% |
+
+DeepLabV3+ arrive en tête, avec 2,28 points de Dice de plus que SegFormer et 6,54 points de plus que U-Net. SegFormer obtient la meilleure précision macro et la plus faible dispersion du Dice. Le rappel élevé des baselines s’accompagne d’une faible précision, signe de nombreux faux positifs.
+
+![Macro Dice](figures/benchmark/test_macro_dice.png)
+
+![Macro IoU](figures/benchmark/test_macro_iou.png)
+
+![Precision / Recall](figures/benchmark/test_precision_recall.png)
+
+![Dice distributions](figures/benchmark/test_dice_distributions.png)
+
+#### Écart validation-test
+
+| Model | Delta Macro Dice (pp) |
+|---|---:|
+| DeepLabV3+ | -3.22 |
+| SegFormer | -0.49 |
+| U-Net | -3.64 |
+| Otsu | -0.59 |
+| K-means | -1.11 |
+
+SegFormer présente le plus faible écart observé. Cela ne démontre ni une meilleure généralisation externe ni une robustesse supérieure aux perturbations.
+
+![Validation / test](figures/benchmark/validation_test_dice.png)
+
+#### Analyse par strate sur le test
+
+| Model | 0 | 1 | 2 | 3 |
+|---|---:|---:|---:|---:|
+| DeepLabV3+ | 67,06% | 76,56% | 84,53% | 82,91% |
+| SegFormer | 68,46% | 84,15% | 78,60% | 70,74% |
+| U-Net | 56,89% | 78,34% | 80,92% | 68,74% |
+| Otsu | 12,11% | 24,73% | 38,47% | 65,31% |
+| K-means | 10,92% | 23,10% | 35,62% | 63,13% |
+
+SegFormer domine les strates 0 et 1 ; DeepLabV3+ domine les strates 2 et 3. Les strates représentent la proportion de pixels positifs et non une taille physique. Ces observations ne permettent pas d’isoler l’effet causal des architectures.
+
+![Strata](figures/benchmark/test_stratum_comparison.png)
+
+#### Efficacité computationnelle
+
+| Model | Device | Latency (ms) | Estimated images/s |
+|---|---|---:|---:|
+| Otsu | CPU | 0.269 | 3718.62 |
+| K-means | CPU | 29.614 | 33.77 |
+| U-Net | CUDA | 7.177 | 139.34 |
+| SegFormer | CUDA | 9.437 | 105.97 |
+| DeepLabV3+ | CUDA | 16.236 | 61.59 |
+
+U-Net est le plus rapide des modèles GPU ; SegFormer offre un compromis qualité-latence intermédiaire. Les débits sont estimés par l’inverse de la latence moyenne, et non mesurés de bout en bout. Les classements de latence sont séparés par périphérique.
+
+![Latency](figures/benchmark/test_inference_latency.png)
+
+![Quality / latency](figures/benchmark/test_quality_latency.png)
+
+#### Validation et artefacts
+
+Les contrôles ont validé 10 combinaisons méthode-split, 1 500 lignes par image, 12 000 comparaisons de métriques individuelles et 98 304 000 évaluations de pixels (pixels répétés entre méthodes). La cohérence intermodèles, la couverture des strates et la reconstruction pondérée du Dice macro sont validées. Les 54 tests spécifiques ont réussi ; la suite globale intermédiaire comptait 1 490 tests dont 6 ignorés. Le total global après les dernières modifications reste à confirmer.
+
+Six CSV validés dans `results/benchmark/` :
+
+| CSV | Rows |
+|---|---:|
+| `benchmark_summary.csv` | 10 |
+| `benchmark_per_image.csv` | 1500 |
+| `model_rankings.csv` | 10 |
+| `generalization_comparison.csv` | 5 |
+| `stratum_comparison.csv` | 40 |
+| `efficiency_comparison.csv` | 10 |
+
+Les huit figures PNG ont également passé les contrôles d’intégrité. La robustesse, les répétitions multi-graines et la validation externe ne sont pas encore réalisées.
+
+La suite finale de tests de régression locale recense 1 544 tests : 1 538 réussis, 6 ignorés, aucun échec ni erreur.
+La durée d'exécution est de 136,694 secondes. Les 54 tests spécifiques au benchmark ont réussi.
 
 ## 11. Limites méthodologiques
 
@@ -814,8 +922,8 @@ Les résultats sont disponibles dans `results/segformer_bce_dice/` (configuratio
 - Les artefacts propres aux acquisitions peuvent favoriser l'apprentissage de raccourcis.
 - Les baselines reposent sur les caractéristiques photométriques et ne modélisent pas explicitement la sémantique des lésions.
 - Les temps CPU dépendent du matériel et du protocole de mesure.
-- Les résultats U-Net, DeepLabV3+ et SegFormer reposent chacun sur un seul entraînement ; la variabilité entre graines et les performances sur le test restent à mesurer.
-- Les analyses par strate sont descriptives ; les différences de résolution entre baselines et modèles neuronaux empêchent une comparaison finale harmonisée à ce stade.
+- Les résultats U-Net, DeepLabV3+ et SegFormer reposent chacun sur un seul entraînement ; la variabilité entre graines reste à mesurer.
+- Les analyses par strate sont descriptives ; le benchmark final harmonise la résolution, mais les latences CPU et GPU ne sont pas directement comparables.
 - Aucune validation externe n'a encore été réalisée.
 
 Le projet est destiné à des fins pédagogiques et de recherche expérimentale, et non à un déploiement clinique.
@@ -842,6 +950,6 @@ Version anglaise : [README.md](README.md)
 
 Projet en cours de développement.
 
-Étape actuelle : entraînement, évaluation de validation et analyse des erreurs de SegFormer terminés (section 10).
+Étape actuelle : benchmark comparatif terminé (section 11).
 
-Prochaine étape : benchmark comparatif (section 11).
+Prochaine étape : évaluation de la robustesse (section 12).

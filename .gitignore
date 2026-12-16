@@ -72,3 +72,7 @@ results/unet_smoke/
 
 # Temporary smoke test figures
 figures/smoke/
+
+# Temporary benchmark artifacts
+/final_test_results.zip
+/results/benchmark/smoke_tests/
