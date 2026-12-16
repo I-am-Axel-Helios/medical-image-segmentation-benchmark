@@ -76,3 +76,6 @@ figures/smoke/
 # Temporary benchmark artifacts
 /final_test_results.zip
 /results/benchmark/smoke_tests/
+
+# Temporary robustness evaluation artifacts
+results/robustness/smoke_tests/
